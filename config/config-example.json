@@ -9,6 +9,7 @@
   "MEME_REVIEW_CHAT_ID": -100123456789,
   "MEME_APPROVE_UPVOTES": 10,
   "MEME_REJECT_GAP": 5,
+  "NOTIFY_NEW_USER": true,
   "REQUIRED_CHATS": [
     {
       "title": "test-name",

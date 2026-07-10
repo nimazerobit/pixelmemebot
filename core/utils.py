@@ -104,11 +104,23 @@ def is_owner(user_id: int) -> bool:
     return user_id in set(CFG.get("OWNERS", []))
 
 ### --- create user --- ###
-async def ensure_user(update: Update) -> bool:
+async def ensure_user(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
     user = update.effective_user
     if user is None:
         return False  # error
     try:
+        existing_user = await user_service.get_user(user.id)
+        if existing_user is None and CFG.get("NOTIFY_NEW_USER", False):
+            for owner_id in CFG["OWNERS"]:
+                await context.bot.send_message(
+                    chat_id=owner_id,
+                    text=TEXTS["admin"]["notify_new_user"].format(
+                        user_id=user.id,
+                        full_name=user.full_name,
+                        username=f"@{user.username}" if user.username else "N/A"
+                    ),
+                    parse_mode="HTML"
+                )
         await user_service.register_user(user.id, user.full_name)
         return True
     except Exception:
@@ -189,7 +201,7 @@ async def check_required_chats(update: Update, context: ContextTypes.DEFAULT_TYP
 
 async def check_user(update: Update, context: ContextTypes.DEFAULT_TYPE, check_force_join: bool=True, check_ban: bool=True, check_user_db: bool=True):
     if check_user_db:
-        await ensure_user(update)
+        await ensure_user(update, context)
     if check_ban:
         if await ban_guard(update):
             return False
