@@ -8,10 +8,12 @@ class DatabaseManager:
         self._init_db()
 
     def _init_db(self):
-        """Synchronous initialization of tables."""
-        con = sqlite3.connect(self.path, check_same_thread=False)
+        con = sqlite3.connect(self.path, check_same_thread=False, timeout=10)
         cur = con.cursor()
-        
+
+        cur.execute("PRAGMA journal_mode=WAL;")
+        cur.execute("PRAGMA synchronous=NORMAL;")
+
         # users
         cur.execute("""
         CREATE TABLE IF NOT EXISTS users (
@@ -21,7 +23,6 @@ class DatabaseManager:
             banned INTEGER DEFAULT 0
         );
         """)
-
         # memes
         cur.execute("""
         CREATE TABLE IF NOT EXISTS memes (
@@ -38,7 +39,6 @@ class DatabaseManager:
             created_at INTEGER DEFAULT (strftime('%s','now'))
         );
         """)
-
         # meme tags
         cur.execute("""
         CREATE TABLE IF NOT EXISTS meme_tags (
@@ -47,7 +47,6 @@ class DatabaseManager:
             tag TEXT NOT NULL
         );
         """)
-
         # meme votes
         cur.execute("""
         CREATE TABLE IF NOT EXISTS meme_votes (
@@ -57,7 +56,6 @@ class DatabaseManager:
             PRIMARY KEY (meme_uuid, user_id)
         );
         """)
-
         # meme usage
         cur.execute("""
         CREATE TABLE IF NOT EXISTS meme_usage (
@@ -69,10 +67,34 @@ class DatabaseManager:
         );
         """)
 
-        # indexes
+        # users: pagination (ORDER BY created_at DESC LIMIT/OFFSET)
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_users_created ON users(created_at DESC);")
+        # users: banned counters / unban_all (partial index — tiny and cheap)
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_users_banned ON users(banned) WHERE banned = 1;")
+
+        # memes: duplicate detection & lookup by file_id
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_memes_file_id ON memes(file_id);")
+        # memes: main inline browse/search filter + default ordering
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_memes_status_created ON memes(is_verified, is_banned, created_at DESC);")
+        # memes: leaderboard (covering: filter -> group by publisher -> count)
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_memes_status_publisher ON memes(is_verified, is_banned, publisher_user_id, created_at);")
+        # memes: per-user stats (publisher's memes, today's memes)
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_memes_publisher ON memes(publisher_user_id, is_verified, is_banned, created_at);")
+        # memes: "today" global counters
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_memes_created ON memes(created_at);")
+        # memes: title search index kept for exact/prefix lookups
         cur.execute("CREATE INDEX IF NOT EXISTS idx_memes_title ON memes(title COLLATE NOCASE);")
-        cur.execute("CREATE INDEX IF NOT EXISTS idx_usage_user ON meme_usage(user_id);")
-        cur.execute("CREATE INDEX IF NOT EXISTS idx_tags_tag ON meme_tags(tag);")
-        cur.execute("CREATE INDEX IF NOT EXISTS idx_memes_status ON memes(is_verified, is_banned);")
+
+        # meme_tags: get/update/delete tags of a meme + EXISTS() probe in search
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_tags_meme_uuid ON meme_tags(meme_uuid, tag);")
+
+        # meme_usage: covering index for the search_inline correlated subquery
+        # (user_id, meme_uuid) lookup + MAX(created_at) resolved from the index alone
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_usage_user_meme ON meme_usage(user_id, meme_uuid, created_at);")
+        # meme_usage: cascade deletes / per-meme stats
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_usage_meme ON meme_usage(meme_uuid);")
+        # meme_usage: "today" global counters
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_usage_created ON meme_usage(created_at);")
+
         con.commit()
         con.close()
