@@ -92,18 +92,23 @@
       "row": ""
     },
     "meme_admin": {
-      "info": "✅ اطلاعات میم دریافت شد!\n\n‏<b>🆔 شناسه میم:</b> <code>{uuid}</code>\n<b>🏷 عنوان میم:</b> {title}\n<b>🔖 تگ‌های میم:</b> {tags}\n<b>🧬 شناسه محتوایی:</b> <code>{file_id}</code>\n<b>🎞 نوع میم:</b> {type}\n<b>👤 منتشرکننده میم:</b> <code>{publisher_id}</code>\n<b>✅ وضعیت تأیید:</b> {is_verified}\n<b>⛔️ وضعیت بن:</b> {is_banned}\n<b>⏰ زمان ایجاد:</b> {created_at}",
+      "info": "‏<b>🆔 شناسه میم:</b> <code>{uuid}</code>\n<b>🏷 عنوان میم:</b> {title}\n<b>🔖 تگ‌های میم:</b> {tags}\n<b>🧬 شناسه محتوایی:</b> <code>{file_id}</code>\n<b>🎞 نوع میم:</b> {type}\n<b>👤 منتشرکننده میم:</b> <code>{publisher_id}</code>\n<b>⏰ زمان ایجاد:</b> {created_at}",
       "buttons": {
-        "remove": "🗑 حذف میم 🗑",
-        "ban_change": "🚫 تغییر وضعیت بن 🚫",
-        "verify": "✅ تغییر وضعیت تایید"
+        "remove": "🗑 حذف میم",
+        "ban": "🚫 بن کردن میم",
+        "unban": "✅ رفع بن میم",
+        "edit_title": "📝 ویرایش عنوان",
+        "edit_tags": "🏷 ویرایش تگ",
+        "verify": "🔄 تایید کردن میم",
+        "already_verified": "✅ میم تایید شده است",
+        "refresh": "🔄 تازه سازی اطلاعات"
       },
       "alert": {
         "remove_success": "🗑️ میم از دیتابیس حذف شد.",
         "remove_failed": "⚠️ مشکلی در حذف میم رخ داد.",
         "ban_success": "✅ وضعیت بن میم تغییر کرد.",
         "verify_success": "✅ میم با موفقیت تایید شد.",
-        "already_verified": "⚠️ میم در حال حاضر در وضعیت تایید شده قرار دارد."
+        "already_verified": "✅ میم در حال حاضر در وضعیت تایید شده قرار دارد."
       },
       "errors": {
         "file_id": "❌ خطا در استخراج شناسه فایل.",

@@ -6,6 +6,7 @@ from uuid import uuid4
 from container import meme_service
 from core.config_loader import TEXTS, CFG
 from core.utils import has_active_private_chat, is_admin, is_content_manager, check_user
+from core.meme_admin import _build_admin_info_text, _build_admin_action_keyboard
 
 PAGE_SIZE = 50
 
@@ -15,6 +16,10 @@ async def inline_meme_search(update: Update, context: ContextTypes.DEFAULT_TYPE)
     user_id = inline_query.from_user.id
 
     # parse search query & caption
+    is_admin_mode = raw_query.startswith("admin:")
+    if is_admin_mode:
+        raw_query = raw_query[len("admin:"):].strip()
+
     search_query = ""
     caption = None
 
@@ -53,6 +58,7 @@ async def inline_meme_search(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
     # fetch memes
     fetch_limit = PAGE_SIZE + 1
+    is_admin_user = await is_admin(user_id)
 
     memes = await meme_service.search_memes_for_inline(
         user_id=user_id,
@@ -92,6 +98,14 @@ async def inline_meme_search(update: Update, context: ContextTypes.DEFAULT_TYPE)
         result_id = str(meme_uuid)
 
         description = caption if caption else tags
+        reply_markup = None
+        inline_caption = caption
+
+        if is_admin_mode and is_admin_user:
+            meme_full = await meme_service.get_meme_full_details(meme_uuid)
+            info_text = _build_admin_info_text(meme_full)
+            inline_caption = f"{inline_caption}\n\n{info_text}" if inline_caption else info_text
+            reply_markup = _build_admin_action_keyboard(meme_full)
 
         if meme["type"] == "video":
             results.append(
@@ -100,7 +114,9 @@ async def inline_meme_search(update: Update, context: ContextTypes.DEFAULT_TYPE)
                     video_file_id=meme["file_id"],
                     title=meme["title"],
                     description=description,
-                    caption=caption
+                    caption=inline_caption,
+                    reply_markup=reply_markup,
+                    parse_mode="HTML"
                 )
             )
 
@@ -110,7 +126,9 @@ async def inline_meme_search(update: Update, context: ContextTypes.DEFAULT_TYPE)
                     id=result_id,
                     voice_file_id=meme["file_id"],
                     title=meme["title"],
-                    caption=caption
+                    caption=inline_caption,
+                    reply_markup=reply_markup,
+                    parse_mode="HTML"
                 )
             )
 

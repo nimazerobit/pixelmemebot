@@ -7,7 +7,7 @@ from core.admin_system import AdminPanel
 from core.main_menu_handler import MainMenu
 from core.utils import check_user
 from core.meme_module import *
-from core.meme_admin import get_meme, meme_admin_callbacks, edit_title, edit_tags
+from core.meme_admin import meme_admin_callbacks, handle_admin_edit_input
 from core.leaderboard import LeaderBoard
 from core.convert_to_voice import convert_to_voice, conversion_worker
 
@@ -30,7 +30,9 @@ async def developer(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.effective_chat.send_message(text=TEXTS["dev"].format(version=CFG["VERSION"]), reply_to_message_id=message_id, parse_mode="HTML")
 
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(TEXTS["cancel"], reply_markup=ReplyKeyboardRemove())
+    context.user_data.clear()
+    if update.message:
+        await update.message.reply_text(TEXTS["cancel"], reply_markup=ReplyKeyboardRemove())
     return ConversationHandler.END
 
 # ——— Global Callbacks ———
@@ -81,14 +83,10 @@ def main():
     app.add_handler(CommandHandler("adminpanel", admin_panel.show))
     app.add_handler(CommandHandler("broadcast", admin_panel.broadcast))
 
-    app.add_handler(CommandHandler("get_meme", get_meme))
-    app.add_handler(CommandHandler("edit_title", edit_title))
-    app.add_handler(CommandHandler("edit_tags", edit_tags))
-
     # Callbacks
     app.add_handler(CallbackQueryHandler(main_menu.callbacks, pattern=r"^(mainmenu_)"))
     app.add_handler(CallbackQueryHandler(global_callbacks, pattern=r"^(emptycallback)$"))
-    app.add_handler(CallbackQueryHandler(meme_admin_callbacks, pattern=r"^(admin_delete_meme|admin_ban_meme)"))
+    app.add_handler(CallbackQueryHandler(meme_admin_callbacks, pattern=r"^ma:"))
     app.add_handler(CallbackQueryHandler(admin_meme_decision, pattern="^admin_vote:"))
     app.add_handler(CallbackQueryHandler(admin_panel.callbacks, pattern=r"^(admin_panel|reload_)"))
     app.add_handler(CallbackQueryHandler(meme_vote, pattern="^meme_vote:"))
@@ -97,6 +95,8 @@ def main():
     # Inline query
     app.add_handler(InlineQueryHandler(inline_meme_search))
     app.add_handler(ChosenInlineResultHandler(on_meme_chosen))
+
+    app.add_handler(CommandHandler("cancel", cancel))
 
     # Conversations
     app.add_handler(ConversationHandler(
@@ -108,6 +108,7 @@ def main():
         },
         fallbacks=[CommandHandler("cancel", cancel)]
     ))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_admin_edit_input))
 
     print("Bot started")
 
