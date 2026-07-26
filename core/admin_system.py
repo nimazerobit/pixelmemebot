@@ -1,8 +1,9 @@
 from telegram import Update, InlineKeyboardMarkup, InlineKeyboardButton
 from telegram.ext import ContextTypes
 from io import BytesIO
+import asyncio
+import time
 import json
-from asyncping3 import ping
 
 from container import user_service, meme_service, status_service
 from core.config_loader import TEXTS, reload_config, reload_texts
@@ -335,11 +336,25 @@ class AdminPanel:
                 pass
         return
     
-    async def _check_ping(self, update: Update, context: ContextTypes.DEFAULT_TYPE, ip: str):
+    async def _check_ping(self, update: Update, context: ContextTypes.DEFAULT_TYPE, ip: str, port: int = 443):
         query = update.callback_query
-        result = await ping(ip)
-        if result is not None:
-            await query.answer(TEXTS["admin"]["ping_result"].format(ping=to_persian_digits(f"{result*1000:.2f}")), show_alert=True)
+        start_time = time.perf_counter()
+        try:
+            reader, writer = await asyncio.wait_for(
+                asyncio.open_connection(ip, port), 
+                timeout=3.0
+            )
+            writer.close()
+            await writer.wait_closed()
+            
+            result = time.perf_counter() - start_time
+            
+            await query.answer(
+                TEXTS["admin"]["ping_result"].format(ping=to_persian_digits(f"{result*1000:.2f}")), 
+                show_alert=True
+            )
+        except (asyncio.TimeoutError, OSError):
+            await query.answer("FAILED!", show_alert=True)
 
     async def _unban_all(self, update: Update, context: ContextTypes.DEFAULT_TYPE, user_id: int):
         query = update.callback_query
