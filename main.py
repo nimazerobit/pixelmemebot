@@ -98,8 +98,6 @@ def main():
     app.add_handler(InlineQueryHandler(inline_meme_search))
     app.add_handler(ChosenInlineResultHandler(on_meme_chosen))
 
-    app.add_handler(CommandHandler("cancel", cancel))
-
     # Conversations
     app.add_handler(ConversationHandler(
         entry_points=[CommandHandler("new", new_meme)],
@@ -110,6 +108,7 @@ def main():
         },
         fallbacks=[CommandHandler("cancel", cancel)]
     ))
+    app.add_handler(CommandHandler("cancel", cancel))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_admin_edit_input))
 
     print("Bot started")
