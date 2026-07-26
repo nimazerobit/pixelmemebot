@@ -1,6 +1,6 @@
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import Update
 from telegram.ext import ContextTypes
-from telegram.error import Forbidden, BadRequest
+from telegram.error import Forbidden
 
 import time
 import jdatetime
@@ -9,6 +9,7 @@ import pytz
 
 from container import user_service
 from core.config_loader import CFG, TEXTS
+from core.check_user_join import check_required_chats
 
 ### --- Humanize time --- ###
 def human_ago(seconds: int) -> str:
@@ -80,34 +81,27 @@ def get_persian_datetime_text(timestamp: int = None, prefix: str = "") -> str:
 
 ### --- Check is user content manager or not --- ###
 async def is_content_manager(user_id: int) -> bool:
-    # Check ban status
     user = await user_service.get_user(user_id)
     if user and user.banned:
         return False
-
-    # Check role
     return user_id in set(CFG.get("CONTENT_MANAGER", []) + CFG.get("ADMINS", []) + CFG.get("OWNERS", []))
 
 ### --- Check is user admin or not --- ###
 async def is_admin(user_id: int) -> bool:
-    # Check ban status
     user = await user_service.get_user(user_id)
     if user and user.banned:
         return False
-
-    # Check role
     return user_id in set(CFG.get("ADMINS", []) + CFG.get("OWNERS", []))
 
 ### --- Check is user owner or not --- ###
 def is_owner(user_id: int) -> bool:
-    # Check role
     return user_id in set(CFG.get("OWNERS", []))
 
 ### --- create user --- ###
 async def ensure_user(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
     user = update.effective_user
     if user is None:
-        return False  # error
+        return False
     try:
         existing_user = await user_service.get_user(user.id)
         if existing_user is None and CFG.get("NOTIFY_NEW_USER", False):
@@ -124,15 +118,15 @@ async def ensure_user(update: Update, context: ContextTypes.DEFAULT_TYPE) -> boo
         await user_service.register_user(user.id, user.full_name)
         return True
     except Exception:
-        return False  # error
+        return False
 
 ### --- Check is user banned or not --- ###
 async def ban_guard(update: Update) -> bool:
     user = update.effective_user
     if not user:
         return True
-    user = await user_service.get_user(user.id)
-    if user and user.banned:
+    user_db = await user_service.get_user(user.id)
+    if user_db and user_db.banned:
         if update.callback_query:
             await update.callback_query.answer(TEXTS["errors"]["banned"])
         else:
@@ -140,72 +134,13 @@ async def ban_guard(update: Update) -> bool:
         return True
     return False
 
-### --- Check is user joined channel/group or not --- ###
-reported_missing_chats = set()
-
-async def is_user_joined(bot, chat_id, user_id):
-    try:
-        member = await bot.get_chat_member(chat_id, user_id)
-        return member.status in ["member", "administrator", "creator"]
-    except Forbidden:
-        # Bot cannot access member info (maybe not an admin in channel/group)
-        return False
-    
-async def check_required_chats(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    user_id = update.effective_user.id
-    not_joined_user = []
-
-    for item in CFG["REQUIRED_CHATS"]:
-        title = item["title"]
-        join_link = item["join_link"]
-        chat_id = item["chat_id"]
-
-        try:
-            bot_member = await context.bot.get_chat_member(chat_id, context.bot.id)
-            if bot_member.status in ["left", "kicked"]:
-                if chat_id not in reported_missing_chats:
-                    for admin_id in CFG["OWNERS"]:
-                        await context.bot.send_message(
-                            admin_id,
-                            text=TEXTS["required_chat"]["bot_not_joined"].format(chat_id=chat_id, title=title)
-                        )
-                    reported_missing_chats.add(chat_id)
-                return True
-        except BadRequest:
-            if chat_id not in reported_missing_chats:
-                for admin_id in CFG["OWNERS"]:
-                    await context.bot.send_message(
-                        admin_id,
-                        text=TEXTS["required_chat"]["bot_no_access"].format(chat_id=chat_id, title=title)
-                    )
-                reported_missing_chats.add(chat_id)
-            return True
-
-        if not await is_user_joined(context.bot, chat_id, user_id):
-            not_joined_user.append((title, join_link))
-
-    if not_joined_user:
-        buttons = [
-            [InlineKeyboardButton(title, url=join_link)]
-            for title, join_link in not_joined_user
-        ]
-        reply_markup = InlineKeyboardMarkup(buttons)
-
-        await update.effective_message.reply_text(
-            TEXTS["required_chat"]["message"],
-            reply_markup=reply_markup
-        )
-        return False
-
-    return True
-
 async def check_user(update: Update, context: ContextTypes.DEFAULT_TYPE, check_force_join: bool=True, check_ban: bool=True, check_user_db: bool=True):
     if check_user_db:
         await ensure_user(update, context)
     if check_ban:
         if await ban_guard(update):
             return False
-    if check_force_join or await is_admin(update.effective_user.id):
+    if check_force_join and not await is_admin(update.effective_user.id):
         if not await check_required_chats(update, context):
             return False
     return True

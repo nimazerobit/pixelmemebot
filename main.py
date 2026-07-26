@@ -6,6 +6,7 @@ from core.config_loader import CFG, TEXTS
 from core.admin_system import AdminPanel
 from core.main_menu_handler import MainMenu
 from core.utils import check_user
+from core.check_user_join import check_join_status_callback
 from core.meme_module import *
 from core.meme_admin import meme_admin_callbacks, handle_admin_edit_input
 from core.leaderboard import LeaderBoard
@@ -91,6 +92,7 @@ def main():
     app.add_handler(CallbackQueryHandler(admin_panel.callbacks, pattern=r"^(admin_panel|reload_)"))
     app.add_handler(CallbackQueryHandler(meme_vote, pattern="^meme_vote:"))
     app.add_handler(CallbackQueryHandler(meme_confirm, pattern="^meme_"))
+    app.add_handler(CallbackQueryHandler(check_join_status_callback, pattern="^check_join_status$"))
 
     # Inline query
     app.add_handler(InlineQueryHandler(inline_meme_search))
