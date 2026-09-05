@@ -21,23 +21,23 @@ def _build_admin_info_text(meme: Meme) -> str:
 def _build_admin_action_keyboard(meme: Meme) -> InlineKeyboardMarkup:
     keyboard = [
         [
-            InlineKeyboardButton(TEXTS["meme"]["meme_admin"]["buttons"]["remove"], callback_data=f"ma:delete:{meme.uuid}:{meme.publisher_user_id}"),
+            InlineKeyboardButton(TEXTS["meme"]["meme_admin"]["buttons"]["remove"], callback_data=f"ma:delete:{meme.uuid}"),
             InlineKeyboardButton(
                 f"{TEXTS['meme']['meme_admin']['buttons']['unban'] if meme.is_banned else TEXTS['meme']['meme_admin']['buttons']['ban']}", 
-                callback_data=f"ma:ban:{meme.uuid}:{meme.publisher_user_id}"
+                callback_data=f"ma:ban:{meme.uuid}"
             ),
         ],
         [
-            InlineKeyboardButton(TEXTS["meme"]["meme_admin"]["buttons"]["edit_title"], callback_data=f"ma:edit_title:{meme.uuid}:{meme.publisher_user_id}"),
-            InlineKeyboardButton(TEXTS["meme"]["meme_admin"]["buttons"]["edit_tags"], callback_data=f"ma:edit_tags:{meme.uuid}:{meme.publisher_user_id}"),
+            InlineKeyboardButton(TEXTS["meme"]["meme_admin"]["buttons"]["edit_title"], callback_data=f"ma:edit_title:{meme.uuid}"),
+            InlineKeyboardButton(TEXTS["meme"]["meme_admin"]["buttons"]["edit_tags"], callback_data=f"ma:edit_tags:{meme.uuid}"),
         ],
         [
             InlineKeyboardButton(
                 f"{TEXTS['meme']['meme_admin']['buttons']['already_verified'] if meme.is_verified else TEXTS['meme']['meme_admin']['buttons']['verify']}"
-            , callback_data=f"ma:verify:{meme.uuid}:{meme.publisher_user_id}")
+            , callback_data=f"ma:verify:{meme.uuid}")
         ],
         [
-            InlineKeyboardButton(TEXTS["meme"]["meme_admin"]["buttons"]["refresh"], callback_data=f"ma:refresh:{meme.uuid}:{meme.publisher_user_id}"),
+            InlineKeyboardButton(TEXTS["meme"]["meme_admin"]["buttons"]["refresh"], callback_data=f"ma:refresh:{meme.uuid}"),
         ]
     ]
     return InlineKeyboardMarkup(keyboard)
@@ -122,12 +122,11 @@ async def meme_admin_callbacks(update: Update, context: ContextTypes.DEFAULT_TYP
         return
     
     if data.startswith("ma:"):
-        _, action, uuid, sender_id = data.split(":", 3)
-        sender_id = int(sender_id)
-        
-        if user_id != sender_id:
-            await query.answer(TEXTS["errors"]["access_denied"], show_alert=True)
+        parts = data.split(":")
+        if len(parts) < 3:
+            await query.answer(TEXTS["errors"]["not_found"], show_alert=True)
             return
+        _, action, uuid = parts[:3]
             
         meme = await meme_service.get_meme_full_details(uuid)
         if not meme:
@@ -175,7 +174,7 @@ async def meme_admin_callbacks(update: Update, context: ContextTypes.DEFAULT_TYP
             
         if action == "edit_title":
             target_chat_id = query.message.chat_id if query.message else user_id
-            context.user_data["pending_admin_edit"] = {"uuid": uuid, "mode": "title", "sender_id": sender_id}
+            context.user_data["pending_admin_edit"] = {"uuid": uuid, "mode": "title", "sender_id": user_id}
             await query.answer()
             await context.bot.send_message(
                 chat_id=target_chat_id,
@@ -186,7 +185,7 @@ async def meme_admin_callbacks(update: Update, context: ContextTypes.DEFAULT_TYP
             
         if action == "edit_tags":
             target_chat_id = query.message.chat_id if query.message else user_id
-            context.user_data["pending_admin_edit"] = {"uuid": uuid, "mode": "tags", "sender_id": sender_id}
+            context.user_data["pending_admin_edit"] = {"uuid": uuid, "mode": "tags", "sender_id": user_id}
             await query.answer()
             await context.bot.send_message(
                 chat_id=target_chat_id,
