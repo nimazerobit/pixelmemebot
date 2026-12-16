@@ -1,5 +1,9 @@
 *.db
+*.db-wal
+*.db-shm
+.env
 cache/
+dist/
 config/config.json
-__pycache__/
-.venv
+pixelmemebot
+pixelmemebot.exe

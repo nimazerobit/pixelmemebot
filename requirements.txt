@@ -1,6 +1,0 @@
-python-telegram-bot
-jdatetime
-aiosqlite
-pytz
-asyncping3
-asyncio
