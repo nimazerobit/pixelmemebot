@@ -5,5 +5,5 @@
 cache/
 dist/
 config/config.json
-pixelmemebot
-pixelmemebot.exe
+/pixelmemebot
+/pixelmemebot.exe
