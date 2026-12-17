@@ -115,11 +115,127 @@ func TestLeaderboardAndMemeLifecycle(t *testing.T) {
 		t.Fatalf("GetMemeFullDetails failed: %v", err)
 	}
 	info := h.buildAdminInfoText(full)
-	if !strings.Contains(info, "عنوان جدید") {
-		t.Fatalf("expected admin info to contain updated title, got %q", info)
+	if !strings.Contains(info, "عنوان جدید") || !strings.Contains(info, "✅ فعال") {
+		t.Fatalf("expected admin info to contain updated title and active status, got %q", info)
 	}
 	kb := h.buildAdminActionKeyboard(full)
 	if len(kb.InlineKeyboard) != 4 {
 		t.Fatalf("expected 4 keyboard rows, got %d", len(kb.InlineKeyboard))
+	}
+	if kb.InlineKeyboard[0][1].Text != h.cfg.Texts().Meme.MemeAdmin.Buttons.Ban {
+		t.Fatalf("expected ban button when not banned, got %q", kb.InlineKeyboard[0][1].Text)
+	}
+	full.IsBanned = true
+	infoBanned := h.buildAdminInfoText(full)
+	if !strings.Contains(infoBanned, "🚫 بن شده") {
+		t.Fatalf("expected admin info to contain banned status, got %q", infoBanned)
+	}
+	kbBanned := h.buildAdminActionKeyboard(full)
+	if kbBanned.InlineKeyboard[0][1].Text != h.cfg.Texts().Meme.MemeAdmin.Buttons.Unban {
+		t.Fatalf("expected unban button when banned, got %q", kbBanned.InlineKeyboard[0][1].Text)
+	}
+}
+
+func TestMainMenuRandomProfileAndTopMemes(t *testing.T) {
+	h, userSvc, memeSvc := newTestHandler(t)
+	ctx := context.Background()
+
+	if err := userSvc.RegisterUser(ctx, 2001, "Ali"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Main menu keyboard buttons
+	menuKb := h.mainMenuKeyboard()
+	var callbacks []string
+	var hasSearch, hasShare bool
+	for _, row := range menuKb.InlineKeyboard {
+		for _, btn := range row {
+			if btn.SwitchInlineQueryCurrentChat != nil {
+				hasSearch = true
+			}
+			if btn.SwitchInlineQuery != nil {
+				hasShare = true
+			}
+			if btn.CallbackData != "" {
+				callbacks = append(callbacks, btn.CallbackData)
+			}
+		}
+	}
+	if !hasSearch || !hasShare {
+		t.Fatalf("expected both search and share inline buttons, got hasSearch=%v hasShare=%v", hasSearch, hasShare)
+	}
+	expectedCbs := []string{"mainmenu_new", "mainmenu_leaderboard", "mainmenu_voice", "mainmenu_profile", "mainmenu_help"}
+	joinedCbs := strings.Join(callbacks, ",")
+	for _, want := range expectedCbs {
+		if !strings.Contains(joinedCbs, want) {
+			t.Fatalf("expected callback %q in main menu, got %v", want, callbacks)
+		}
+	}
+
+	// Random meme when empty
+	rndEmpty, err := memeSvc.GetRandomMeme(ctx)
+	if err != nil || rndEmpty != nil {
+		t.Fatalf("expected nil random meme when empty, got %+v (err=%v)", rndEmpty, err)
+	}
+
+	// Top memes when unused
+	topEmpty, err := h.buildTopMemesText()
+	if err != nil || topEmpty == "" {
+		t.Fatalf("unexpected empty top memes text: %q (err=%v)", topEmpty, err)
+	}
+
+	// Add verified meme and record usage
+	if err := memeSvc.AddMeme(ctx, "m-rnd", "میم رندوم", "file-rnd", "voice", 2001, []string{"تگ"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := memeSvc.VerifyMeme(ctx, "m-rnd", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := memeSvc.RecordUsage(ctx, "m-rnd", 2001, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	rnd, err := memeSvc.GetRandomMeme(ctx)
+	if err != nil || rnd == nil || rnd.UUID != "m-rnd" {
+		t.Fatalf("expected random meme m-rnd, got %+v (err=%v)", rnd, err)
+	}
+
+	topText, err := h.buildTopMemesText()
+	if err != nil || !strings.Contains(topText, "میم رندوم") {
+		t.Fatalf("expected top memes text to contain میم رندوم, got %q (err=%v)", topText, err)
+	}
+
+	profileText, err := h.buildProfileText(2001)
+	if err != nil || !strings.Contains(profileText, "2001") {
+		t.Fatalf("expected profile text to contain 2001, got %q (err=%v)", profileText, err)
+	}
+
+	lbKb := h.leaderboardKeyboard(true, "publishers")
+	if len(lbKb.InlineKeyboard) != 2 || lbKb.InlineKeyboard[0][0].CallbackData != "mainmenu_topmemes" {
+		t.Fatalf("unexpected leaderboard keyboard: %+v", lbKb.InlineKeyboard)
+	}
+	tmKb := h.leaderboardKeyboard(false, "topmemes")
+	if len(tmKb.InlineKeyboard) != 1 || tmKb.InlineKeyboard[0][0].CallbackData != "mainmenu_leaderboard" {
+		t.Fatalf("unexpected topmemes keyboard: %+v", tmKb.InlineKeyboard)
+	}
+
+	_, topItems, err := h.buildTopMemesData()
+	if err != nil || len(topItems) != 1 {
+		t.Fatalf("expected 1 top meme item, got %+v (err=%v)", topItems, err)
+	}
+	numberedKb := h.topMemesKeyboard(true, topItems)
+	if len(numberedKb.InlineKeyboard) != 3 || numberedKb.InlineKeyboard[0][0].CallbackData != "topmeme:m-rnd" {
+		t.Fatalf("expected numbered topmeme button, got %+v", numberedKb.InlineKeyboard)
+	}
+
+	cmds := h.PublicBotCommands()
+	for _, c := range cmds {
+		switch c.Command {
+		case "user", "users", "adminpanel", "broadcast":
+			t.Fatalf("admin/owner command %q must not be in PublicBotCommands", c.Command)
+		}
+	}
+	if len(cmds) != 10 {
+		t.Fatalf("expected 10 public commands, got %d", len(cmds))
 	}
 }

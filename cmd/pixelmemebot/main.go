@@ -75,6 +75,11 @@ func main() {
 		MaxRoutines: ext.DefaultMaxRoutines,
 	})
 	handler.Register(dispatcher)
+	if err := handler.SetCommands(b); err != nil {
+		log.Printf("failed to set bot commands: %v", err)
+	} else {
+		log.Printf("Bot commands updated (%d commands)", len(handler.PublicBotCommands()))
+	}
 
 	updater := ext.NewUpdater(dispatcher, nil)
 	if err := updater.StartPolling(b, &ext.PollingOpts{

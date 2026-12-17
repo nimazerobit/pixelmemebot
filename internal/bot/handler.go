@@ -3,9 +3,11 @@ package bot
 import (
 	"context"
 	"fmt"
+	"html"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
@@ -14,6 +16,7 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/message"
 
 	"github.com/nimazerobit/pixelmemebot/internal/config"
+	"github.com/nimazerobit/pixelmemebot/internal/models"
 	"github.com/nimazerobit/pixelmemebot/internal/services"
 	"github.com/nimazerobit/pixelmemebot/internal/session"
 	"github.com/nimazerobit/pixelmemebot/internal/util"
@@ -60,6 +63,9 @@ func (h *Handler) Register(d *ext.Dispatcher) {
 	d.AddHandler(handlers.NewCommand("dev", h.Developer))
 	d.AddHandler(handlers.NewCommand("voice", h.ConvertToVoice))
 	d.AddHandler(handlers.NewCommand("leaderboard", h.LeaderboardShow))
+	d.AddHandler(handlers.NewCommand("topmemes", h.TopMemesShow))
+	d.AddHandler(handlers.NewCommand("random", h.RandomMeme))
+	d.AddHandler(handlers.NewCommand("profile", h.Profile))
 	d.AddHandler(handlers.NewCommand("new", h.NewMeme))
 	d.AddHandler(handlers.NewCommand("cancel", h.Cancel))
 
@@ -70,6 +76,7 @@ func (h *Handler) Register(d *ext.Dispatcher) {
 
 	// Callbacks (specific prefixes before general ones)
 	d.AddHandler(handlers.NewCallback(callbackquery.Prefix("mainmenu_"), h.MainMenuCallbacks))
+	d.AddHandler(handlers.NewCallback(callbackquery.Prefix("topmeme:"), h.TopMemeSendCallback))
 	d.AddHandler(handlers.NewCallback(callbackquery.Equal("emptycallback"), h.GlobalCallbacks))
 	d.AddHandler(handlers.NewCallback(callbackquery.Prefix("ma:"), h.MemeAdminCallbacks))
 	d.AddHandler(handlers.NewCallback(callbackquery.Prefix("admin_vote:"), h.AdminMemeDecision))
@@ -88,6 +95,36 @@ func (h *Handler) Register(d *ext.Dispatcher) {
 	d.AddHandler(handlers.NewMessage(func(msg *gotgbot.Message) bool {
 		return !message.Command(msg)
 	}, h.HandleMessage))
+}
+
+func (h *Handler) PublicBotCommands() []gotgbot.BotCommand {
+	return []gotgbot.BotCommand{
+		{Command: "start", Description: "شروع و نمایش منوی اصلی"},
+		{Command: "new", Description: "ارسال میم جدید"},
+		{Command: "random", Description: "دریافت میم شانسی"},
+		{Command: "leaderboard", Description: "لیدربرد برترین میمرها"},
+		{Command: "topmemes", Description: "میم‌های پرکاربرد"},
+		{Command: "profile", Description: "پروفایل کاربری"},
+		{Command: "voice", Description: "تبدیل فایل صوتی یا ویدیو به ویس"},
+		{Command: "help", Description: "راهنمای ربات"},
+		{Command: "dev", Description: "اطلاعات سازنده و نسخه ربات"},
+		{Command: "cancel", Description: "لغو عملیات فعلی"},
+	}
+}
+
+func (h *Handler) SetCommands(b *gotgbot.Bot) error {
+	cmds := h.PublicBotCommands()
+	if _, err := b.SetMyCommands(cmds, &gotgbot.SetMyCommandsOpts{
+		Scope: gotgbot.BotCommandScopeDefault{},
+	}); err != nil {
+		return err
+	}
+	if _, err := b.SetMyCommands(cmds, &gotgbot.SetMyCommandsOpts{
+		Scope: gotgbot.BotCommandScopeAllPrivateChats{},
+	}); err != nil {
+		return err
+	}
+	return nil
 }
 
 func (h *Handler) Start(b *gotgbot.Bot, ctx *ext.Context) error {
@@ -162,6 +199,32 @@ func (h *Handler) mainMenuKeyboard() gotgbot.InlineKeyboardMarkup {
 			},
 			{
 				{
+					Text:              texts.MainMenu.Buttons.Share,
+					SwitchInlineQuery: &empty,
+				},
+			},
+			{
+				{
+					Text:         texts.MainMenu.Buttons.NewMeme,
+					CallbackData: "mainmenu_new",
+				},
+				{
+					Text:         texts.MainMenu.Buttons.Leaderboard,
+					CallbackData: "mainmenu_leaderboard",
+				},
+			},
+			{
+				{
+					Text:         texts.MainMenu.Buttons.ConvertToVoice,
+					CallbackData: "mainmenu_voice",
+				},
+				{
+					Text:         texts.MainMenu.Buttons.Profile,
+					CallbackData: "mainmenu_profile",
+				},
+			},
+			{
+				{
 					Text:         texts.MainMenu.Buttons.Help,
 					CallbackData: "mainmenu_help",
 					Style:        "primary",
@@ -171,12 +234,7 @@ func (h *Handler) mainMenuKeyboard() gotgbot.InlineKeyboardMarkup {
 	}
 }
 
-func (h *Handler) showMainMenu(b *gotgbot.Bot, ctx *ext.Context) error {
-	cfg := h.cfg.Config()
-	texts := h.cfg.Texts()
-	text := config.Format(texts.MainMenu.Title, map[string]string{"version": cfg.Version})
-	kb := h.mainMenuKeyboard()
-
+func (h *Handler) sendOrEditMenu(b *gotgbot.Bot, ctx *ext.Context, text string, kb gotgbot.InlineKeyboardMarkup) error {
 	if ctx.CallbackQuery != nil && ctx.CallbackQuery.Message != nil {
 		_, _, err := b.EditMessageText(&gotgbot.EditMessageTextOpts{
 			Text:        text,
@@ -192,6 +250,13 @@ func (h *Handler) showMainMenu(b *gotgbot.Bot, ctx *ext.Context) error {
 		ParseMode:   gotgbot.ParseModeHTML,
 	})
 	return err
+}
+
+func (h *Handler) showMainMenu(b *gotgbot.Bot, ctx *ext.Context) error {
+	cfg := h.cfg.Config()
+	texts := h.cfg.Texts()
+	text := config.Format(texts.MainMenu.Title, map[string]string{"version": cfg.Version})
+	return h.sendOrEditMenu(b, ctx, text, h.mainMenuKeyboard())
 }
 
 func (h *Handler) showHelp(b *gotgbot.Bot, ctx *ext.Context) error {
@@ -203,20 +268,13 @@ func (h *Handler) showHelp(b *gotgbot.Bot, ctx *ext.Context) error {
 			{{Text: texts.BackToMain, CallbackData: "mainmenu_show"}},
 		},
 	}
+	return h.sendOrEditMenu(b, ctx, text, kb)
+}
 
-	if ctx.CallbackQuery != nil && ctx.CallbackQuery.Message != nil {
-		_, _, err := b.EditMessageText(&gotgbot.EditMessageTextOpts{
-			Text:        text,
-			ChatId:      ctx.CallbackQuery.Message.GetChat().Id,
-			MessageId:   ctx.CallbackQuery.Message.GetMessageId(),
-			ReplyMarkup: kb,
-			ParseMode:   gotgbot.ParseModeHTML,
-		})
-		return err
-	}
-	_, err := b.SendMessage(ctx.EffectiveChat.Id, text, &gotgbot.SendMessageOpts{
-		ReplyMarkup: kb,
-		ParseMode:   gotgbot.ParseModeHTML,
+func (h *Handler) showVoiceHelp(b *gotgbot.Bot, ctx *ext.Context) error {
+	texts := h.cfg.Texts()
+	_, err := b.SendMessage(ctx.EffectiveChat.Id, texts.ConvertToVoice.Help, &gotgbot.SendMessageOpts{
+		ParseMode: gotgbot.ParseModeHTML,
 	})
 	return err
 }
@@ -228,6 +286,16 @@ func (h *Handler) MainMenuCallbacks(b *gotgbot.Bot, ctx *ext.Context) error {
 		return h.showMainMenu(b, ctx)
 	case "mainmenu_help":
 		return h.showHelp(b, ctx)
+	case "mainmenu_new":
+		return h.NewMeme(b, ctx)
+	case "mainmenu_leaderboard":
+		return h.LeaderboardShow(b, ctx)
+	case "mainmenu_topmemes":
+		return h.TopMemesShow(b, ctx)
+	case "mainmenu_voice":
+		return h.showVoiceHelp(b, ctx)
+	case "mainmenu_profile":
+		return h.Profile(b, ctx)
 	}
 	return nil
 }
@@ -422,32 +490,210 @@ func commandArgs(ctx *ext.Context) []string {
 	return args[1:]
 }
 
+func (h *Handler) Profile(b *gotgbot.Bot, ctx *ext.Context) error {
+	if !h.checkUser(b, ctx, true, true, true) {
+		return nil
+	}
+	if ctx.EffectiveUser == nil {
+		return nil
+	}
+	text, err := h.buildProfileText(ctx.EffectiveUser.Id)
+	if err != nil {
+		return err
+	}
+	var kb gotgbot.InlineKeyboardMarkup
+	if ctx.CallbackQuery != nil {
+		kb.InlineKeyboard = [][]gotgbot.InlineKeyboardButton{
+			{{Text: h.cfg.Texts().BackToMain, CallbackData: "mainmenu_show"}},
+		}
+	}
+	return h.sendOrEditMenu(b, ctx, text, kb)
+}
+
+func (h *Handler) buildProfileText(userID int64) (string, error) {
+	bgCtx := context.Background()
+	u, err := h.users.GetUser(bgCtx, userID)
+	if err != nil || u == nil {
+		return "", err
+	}
+	st, err := h.status.GetUserStats(bgCtx, userID)
+	if err != nil {
+		return "", err
+	}
+	diff := max(time.Now().Unix()-u.CreatedAt, 0)
+	texts := h.cfg.Texts()
+	return config.Format(texts.Profile, map[string]string{
+		"user_id":          strconv.FormatInt(userID, 10),
+		"total_memes":      util.ToPersianDigits(strconv.Itoa(st.TotalMemes)),
+		"unverified_memes": util.ToPersianDigits(strconv.Itoa(st.UnverifiedMemes)),
+		"today_memes":      util.ToPersianDigits(strconv.Itoa(st.TodayMemes)),
+		"total_usage":      util.ToPersianDigits(strconv.Itoa(st.TotalUsage)),
+		"today_usage":      util.ToPersianDigits(strconv.Itoa(st.TodayUsage)),
+		"created_at":       util.FmtTS(u.CreatedAt),
+		"created_ago":      util.ToPersianDigits(util.HumanAgo(diff)),
+	}), nil
+}
+
+func (h *Handler) leaderboardKeyboard(isCallback bool, activeTab string) gotgbot.InlineKeyboardMarkup {
+	texts := h.cfg.Texts()
+	var tabBtn gotgbot.InlineKeyboardButton
+	if activeTab == "topmemes" {
+		tabBtn = gotgbot.InlineKeyboardButton{
+			Text:         texts.Meme.Leaderboard.TabPublishers,
+			CallbackData: "mainmenu_leaderboard",
+		}
+	} else {
+		tabBtn = gotgbot.InlineKeyboardButton{
+			Text:         texts.Meme.Leaderboard.TabTopMemes,
+			CallbackData: "mainmenu_topmemes",
+		}
+	}
+	rows := [][]gotgbot.InlineKeyboardButton{{tabBtn}}
+	if isCallback {
+		rows = append(rows, []gotgbot.InlineKeyboardButton{
+			{Text: texts.BackToMain, CallbackData: "mainmenu_show"},
+		})
+	}
+	return gotgbot.InlineKeyboardMarkup{InlineKeyboard: rows}
+}
+
 func (h *Handler) LeaderboardShow(b *gotgbot.Bot, ctx *ext.Context) error {
 	if !h.checkUser(b, ctx, true, true, true) {
 		return nil
 	}
 	texts := h.cfg.Texts()
-	args := commandArgs(ctx)
 	var ts *int64
-	if len(args) > 0 {
-		v, err := strconv.ParseInt(args[0], 10, 64)
-		if err != nil {
-			_, err = b.SendMessage(ctx.EffectiveChat.Id, texts.Errors.InvalidCommand, &gotgbot.SendMessageOpts{
-				ParseMode: gotgbot.ParseModeHTML,
-			})
-			return err
+	if ctx.Message != nil {
+		args := commandArgs(ctx)
+		if len(args) > 0 {
+			v, err := strconv.ParseInt(args[0], 10, 64)
+			if err != nil {
+				_, err = b.SendMessage(ctx.EffectiveChat.Id, texts.Errors.InvalidCommand, &gotgbot.SendMessageOpts{
+					ParseMode: gotgbot.ParseModeHTML,
+				})
+				return err
+			}
+			ts = &v
 		}
-		ts = &v
 	}
 
 	text, err := h.buildLeaderboardText(ctx.EffectiveUser.Id, ts)
 	if err != nil {
 		return err
 	}
-	_, err = b.SendMessage(ctx.EffectiveChat.Id, text, &gotgbot.SendMessageOpts{
-		ParseMode: gotgbot.ParseModeHTML,
-	})
+	kb := h.leaderboardKeyboard(ctx.CallbackQuery != nil, "publishers")
+	return h.sendOrEditMenu(b, ctx, text, kb)
+}
+
+func (h *Handler) TopMemesShow(b *gotgbot.Bot, ctx *ext.Context) error {
+	if !h.checkUser(b, ctx, true, true, true) {
+		return nil
+	}
+	text, top, err := h.buildTopMemesData()
+	if err != nil {
+		return err
+	}
+	kb := h.topMemesKeyboard(ctx.CallbackQuery != nil, top)
+	return h.sendOrEditMenu(b, ctx, text, kb)
+}
+
+func (h *Handler) topMemesKeyboard(isCallback bool, top []models.MemeRank) gotgbot.InlineKeyboardMarkup {
+	var rows [][]gotgbot.InlineKeyboardButton
+	const perRow = 5
+	for i := 0; i < len(top); i += perRow {
+		end := min(i+perRow, len(top))
+		row := make([]gotgbot.InlineKeyboardButton, 0, end-i)
+		for _, m := range top[i:end] {
+			row = append(row, gotgbot.InlineKeyboardButton{
+				Text:         util.ToPersianDigits(strconv.Itoa(m.Rank)),
+				CallbackData: "topmeme:" + m.UUID,
+			})
+		}
+		rows = append(rows, row)
+	}
+	base := h.leaderboardKeyboard(isCallback, "topmemes")
+	rows = append(rows, base.InlineKeyboard...)
+	return gotgbot.InlineKeyboardMarkup{InlineKeyboard: rows}
+}
+
+func (h *Handler) TopMemeSendCallback(b *gotgbot.Bot, ctx *ext.Context) error {
+	q := ctx.CallbackQuery
+	if q == nil {
+		return nil
+	}
+	if !h.checkUser(b, ctx, true, true, true) {
+		_, _ = b.AnswerCallbackQuery(q.Id, nil)
+		return nil
+	}
+	uuid := strings.TrimPrefix(q.Data, "topmeme:")
+	texts := h.cfg.Texts()
+	m, err := h.memes.GetMemeFullDetails(context.Background(), uuid)
+	if err != nil {
+		_, _ = b.AnswerCallbackQuery(q.Id, &gotgbot.AnswerCallbackQueryOpts{
+			Text:      texts.Errors.DBError,
+			ShowAlert: true,
+		})
+		return err
+	}
+	if m == nil || !m.IsVerified || m.IsBanned {
+		_, _ = b.AnswerCallbackQuery(q.Id, &gotgbot.AnswerCallbackQueryOpts{
+			Text:      texts.Meme.MemeAdmin.Errors.MemeNotFound,
+			ShowAlert: true,
+		})
+		return nil
+	}
+	_, _ = b.AnswerCallbackQuery(q.Id, nil)
+	caption := fmt.Sprintf("🔥 <b>%s</b>", html.EscapeString(m.Title))
+	_, err = h.sendMemeMedia(b, ctx.EffectiveChat.Id, m.Type, m.FileID, caption, gotgbot.InlineKeyboardMarkup{})
 	return err
+}
+
+func rankMedal(rank int) string {
+	switch rank {
+	case 1:
+		return "🥇"
+	case 2:
+		return "🥈"
+	case 3:
+		return "🥉"
+	default:
+		return ""
+	}
+}
+
+func (h *Handler) buildTopMemesText() (string, error) {
+	text, _, err := h.buildTopMemesData()
+	return text, err
+}
+
+func (h *Handler) buildTopMemesData() (string, []models.MemeRank, error) {
+	bgCtx := context.Background()
+	texts := h.cfg.Texts()
+	top, err := h.status.GetTopUsedMemes(bgCtx, 10)
+	if err != nil {
+		return "", nil, err
+	}
+	if len(top) == 0 {
+		return texts.Meme.TopMemes.Empty, nil, nil
+	}
+
+	var sb strings.Builder
+	sb.WriteString(texts.Meme.TopMemes.Header)
+	for _, m := range top {
+		typeIcon := "🎬"
+		if m.Type == "voice" {
+			typeIcon = "🎙"
+		}
+		sb.WriteString(fmt.Sprintf(
+			"\u200f%s. %s %s - \u200f%s استفاده %s\n",
+			util.ToPersianDigits(strconv.Itoa(m.Rank)),
+			typeIcon,
+			html.EscapeString(m.Title),
+			util.ToPersianDigits(strconv.Itoa(m.UsageCount)),
+			rankMedal(m.Rank),
+		))
+	}
+	return sb.String(), top, nil
 }
 
 func (h *Handler) buildLeaderboardText(commandUserID int64, ts *int64) (string, error) {

@@ -11,9 +11,15 @@
     "title": "سلام، به ربات پیکسل میم خوش اومدین 👾\n\n⚙️ {version}",
     "buttons": {
       "search": "🔎 جستجوی میم 🔎",
+      "share": "📢 استفاده در چت دیگر",
+      "new_meme": "📤 ارسال میم",
+      "leaderboard": "🏆 لیدربرد",
+      "convert_to_voice": "🎙 تبدیل به ویس",
+      "profile": "👤 پروفایل من",
       "help": "راهنما 🧐"
     }
   },
+  "profile": "<b>👤 پروفایل کاربری</b>\n\n<b>• شناسه:</b> <code>{user_id}</code>\n<b>• میم‌های ثبت شده:</b> {total_memes}\n<b>• میم‌های در انتظار تایید:</b> {unverified_memes}\n<b>• میم‌های ثبت شده امروز:</b> {today_memes}\n<b>• تعداد استفاده:</b> {total_usage}\n<b>• تعداد استفاده امروز:</b> {today_usage}\n<b>• تاریخ عضویت:</b> {created_at} <i>({created_ago} پیش)</i>",
   "help": "راهنمای ربات هنوز نوشته نشدهههه 🗣\n\n⚙️ {version}",
   "dev": "ساخته شده با ❤️\n<b>⚙️ {version}</b>",
   "cancel_note": "برای لغو دستور از /cancel استفاده کنید 😉",
@@ -92,14 +98,21 @@
     "leaderboard": {
       "empty": "😞 لیدربرد خالیه",
       "header": "<b>🏆 برترین میمر های پیکسل میم:</b>\n<blockquote>{date}</blockquote>\n\n",
-      "row": ""
+      "row": "",
+      "tab_publishers": "🏆 برترین میمرها",
+      "tab_top_memes": "🔥 میم‌های پرکاربرد"
     },
+    "top_memes": {
+      "empty": "😞 هنوز هیچ میمی استفاده نشده است.",
+      "header": "<b>🔥 پرکاربردترین میم‌های پیکسل میم:</b>\n\n"
+    },
+    "random_empty": "😞 هنوز میمی در ربات ثبت نشده است.",
     "meme_admin": {
-      "info": "‏<b>🆔 شناسه میم:</b> <code>{uuid}</code>\n<b>🏷 عنوان میم:</b> {title}\n<b>🔖 تگ‌های میم:</b> {tags}\n<b>🧬 شناسه محتوایی:</b> <code>{file_id}</code>\n<b>🎞 نوع میم:</b> {type}\n<b>👤 منتشرکننده میم:</b> <code>{publisher_id}</code>\n<b>⏰ زمان ایجاد:</b> {created_at}",
+      "info": "‏<b>🆔 شناسه میم:</b> <code>{uuid}</code>\n<b>🏷 عنوان میم:</b> {title}\n<b>🔖 تگ‌های میم:</b> {tags}\n<b>🧬 شناسه محتوایی:</b> <code>{file_id}</code>\n<b>🎞 نوع میم:</b> {type}\n<b>👤 منتشرکننده میم:</b> <code>{publisher_id}</code>\n<b>⏰ زمان ایجاد:</b> {created_at}\n<b>📊 وضعیت:</b> {ban_status}",
       "buttons": {
         "remove": "🗑 حذف میم",
         "ban": "🚫 بن کردن میم",
-        "unban": "✅ رفع بن میم",
+        "unban": "🔓 رفع بن میم",
         "edit_title": "📝 ویرایش عنوان",
         "edit_tags": "🏷 ویرایش تگ",
         "verify": "🔄 تایید کردن میم",

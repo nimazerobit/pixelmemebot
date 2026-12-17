@@ -118,11 +118,17 @@ type Texts struct {
 	MainMenu struct {
 		Title   string `json:"title"`
 		Buttons struct {
-			Search string `json:"search"`
-			Help   string `json:"help"`
+			Search         string `json:"search"`
+			Share          string `json:"share"`
+			NewMeme        string `json:"new_meme"`
+			Leaderboard    string `json:"leaderboard"`
+			ConvertToVoice string `json:"convert_to_voice"`
+			Profile        string `json:"profile"`
+			Help           string `json:"help"`
 		} `json:"buttons"`
 	} `json:"main_menu"`
 
+	Profile    string `json:"profile"`
 	Help       string `json:"help"`
 	Dev        string `json:"dev"`
 	CancelNote string `json:"cancel_note"`
@@ -201,10 +207,17 @@ type Texts struct {
 			ConvertToVoice        string `json:"convert_to_voice"`
 		} `json:"errors"`
 		Leaderboard struct {
+			Empty         string `json:"empty"`
+			Header        string `json:"header"`
+			Row           string `json:"row"`
+			TabPublishers string `json:"tab_publishers"`
+			TabTopMemes   string `json:"tab_top_memes"`
+		} `json:"leaderboard"`
+		TopMemes struct {
 			Empty  string `json:"empty"`
 			Header string `json:"header"`
-			Row    string `json:"row"`
-		} `json:"leaderboard"`
+		} `json:"top_memes"`
+		RandomEmpty string `json:"random_empty"`
 		MemeAdmin struct {
 			Info    string `json:"info"`
 			Buttons struct {

@@ -162,3 +162,8 @@ func (s *MemeService) RecordUsage(ctx context.Context, uuid string, userID int64
 	s.index.IncrementUsage(uuid)
 	return nil
 }
+
+// GetRandomMeme returns a random verified, non-banned meme.
+func (s *MemeService) GetRandomMeme(ctx context.Context) (*models.Meme, error) {
+	return s.repo.GetRandomVerified(ctx)
+}

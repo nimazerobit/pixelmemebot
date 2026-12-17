@@ -46,6 +46,17 @@ func (r *MemeRepository) GetByFileID(ctx context.Context, fileID string) (*model
 	return scanMeme(row)
 }
 
+// GetRandomVerified returns a random verified, non-banned meme.
+func (r *MemeRepository) GetRandomVerified(ctx context.Context) (*models.Meme, error) {
+	row := r.db.QueryRowContext(ctx, `
+		SELECT id, uuid, title, file_id, type, publisher_user_id, is_verified, is_banned, review_message_id, review_chat_id, created_at, usage_count
+		FROM memes
+		WHERE is_verified = 1 AND is_banned = 0
+		ORDER BY RANDOM()
+		LIMIT 1`)
+	return scanMeme(row)
+}
+
 func (r *MemeRepository) ExistsByFileID(ctx context.Context, fileID string) (bool, error) {
 	var one int
 	err := r.db.QueryRowContext(ctx, `SELECT 1 FROM memes WHERE file_id = ? LIMIT 1`, fileID).Scan(&one)

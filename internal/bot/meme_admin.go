@@ -29,6 +29,10 @@ func (h *Handler) buildAdminInfoText(m *models.Meme) string {
 	if mediaType == "" {
 		mediaType = "unknown"
 	}
+	banStatus := "✅ فعال"
+	if m.IsBanned {
+		banStatus = "🚫 بن شده"
+	}
 	return config.Format(texts.Meme.MemeAdmin.Info, map[string]string{
 		"uuid":         m.UUID,
 		"title":        title,
@@ -37,6 +41,7 @@ func (h *Handler) buildAdminInfoText(m *models.Meme) string {
 		"type":         mediaType,
 		"publisher_id": strconv.FormatInt(m.PublisherUserID, 10),
 		"created_at":   util.FmtTS(m.CreatedAt),
+		"ban_status":   banStatus,
 	})
 }
 
@@ -152,15 +157,38 @@ func (h *Handler) getMeme(b *gotgbot.Bot, ctx *ext.Context, uuid string) error {
 	kb := h.buildAdminActionKeyboard(m)
 	infoText := h.buildAdminInfoText(m)
 
-	if ctx.CallbackQuery != nil && ctx.CallbackQuery.Message != nil {
-		_, _, err := b.EditMessageText(&gotgbot.EditMessageTextOpts{
-			Text:        infoText,
-			ChatId:      ctx.CallbackQuery.Message.GetChat().Id,
-			MessageId:   ctx.CallbackQuery.Message.GetMessageId(),
-			ParseMode:   gotgbot.ParseModeHTML,
-			ReplyMarkup: kb,
-		})
-		return err
+	if ctx.CallbackQuery != nil {
+		if ctx.CallbackQuery.InlineMessageId != "" {
+			_, _, err := b.EditMessageCaption(&gotgbot.EditMessageCaptionOpts{
+				InlineMessageId: ctx.CallbackQuery.InlineMessageId,
+				Caption:         infoText,
+				ParseMode:       gotgbot.ParseModeHTML,
+				ReplyMarkup:     kb,
+			})
+			return err
+		}
+		if ctx.CallbackQuery.Message != nil {
+			chatID := ctx.CallbackQuery.Message.GetChat().Id
+			messageID := ctx.CallbackQuery.Message.GetMessageId()
+			if cbMsg, ok := ctx.CallbackQuery.Message.(*gotgbot.Message); ok && cbMsg.Text == "" {
+				_, _, err := b.EditMessageCaption(&gotgbot.EditMessageCaptionOpts{
+					ChatId:      chatID,
+					MessageId:   messageID,
+					Caption:     infoText,
+					ParseMode:   gotgbot.ParseModeHTML,
+					ReplyMarkup: kb,
+				})
+				return err
+			}
+			_, _, err := b.EditMessageText(&gotgbot.EditMessageTextOpts{
+				Text:        infoText,
+				ChatId:      chatID,
+				MessageId:   messageID,
+				ParseMode:   gotgbot.ParseModeHTML,
+				ReplyMarkup: kb,
+			})
+			return err
+		}
 	}
 	if msg != nil {
 		_, err := msg.Reply(b, infoText, &gotgbot.SendMessageOpts{

@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"fmt"
+	"html"
 	"strconv"
 	"strings"
 
@@ -174,7 +175,7 @@ func (h *Handler) OnMemeChosen(b *gotgbot.Bot, ctx *ext.Context) error {
 func (h *Handler) NewMeme(b *gotgbot.Bot, ctx *ext.Context) error {
 	texts := h.cfg.Texts()
 	if isGroupOrChannel(ctx.EffectiveChat) {
-		_, err := ctx.Message.Reply(b, texts.Errors.PrivateMessageOnly, nil)
+		_, err := b.SendMessage(ctx.EffectiveChat.Id, texts.Errors.PrivateMessageOnly, nil)
 		return err
 	}
 	if !h.checkUser(b, ctx, true, true, true) {
@@ -182,7 +183,25 @@ func (h *Handler) NewMeme(b *gotgbot.Bot, ctx *ext.Context) error {
 	}
 	h.sessions.StartNewMeme(ctx.EffectiveUser.Id)
 	_, _ = b.SendMessage(ctx.EffectiveChat.Id, texts.CancelNote, nil)
-	_, err := ctx.Message.Reply(b, texts.Meme.AskMedia, nil)
+	_, err := b.SendMessage(ctx.EffectiveChat.Id, texts.Meme.AskMedia, nil)
+	return err
+}
+
+func (h *Handler) RandomMeme(b *gotgbot.Bot, ctx *ext.Context) error {
+	if !h.checkUser(b, ctx, true, true, true) {
+		return nil
+	}
+	texts := h.cfg.Texts()
+	m, err := h.memes.GetRandomMeme(context.Background())
+	if err != nil {
+		return err
+	}
+	if m == nil {
+		_, err = b.SendMessage(ctx.EffectiveChat.Id, texts.Meme.RandomEmpty, nil)
+		return err
+	}
+	caption := fmt.Sprintf("🎲 <b>%s</b>", html.EscapeString(m.Title))
+	_, err = h.sendMemeMedia(b, ctx.EffectiveChat.Id, m.Type, m.FileID, caption, gotgbot.InlineKeyboardMarkup{})
 	return err
 }
 

@@ -134,3 +134,33 @@ func (r *StatusRepository) GetPublisherRank(ctx context.Context, publisherUserID
 	}
 	return &p, nil
 }
+
+// GetTopUsedMemes returns the top verified, non-banned memes ordered by usage_count descending.
+func (r *StatusRepository) GetTopUsedMemes(ctx context.Context, limit int) ([]models.MemeRank, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT
+			m.uuid,
+			m.title,
+			m.type,
+			m.usage_count,
+			ROW_NUMBER() OVER (ORDER BY m.usage_count DESC, m.id ASC) AS rank
+		FROM memes m
+		WHERE m.is_verified = 1 AND m.is_banned = 0 AND m.usage_count > 0
+		ORDER BY m.usage_count DESC, m.id ASC
+		LIMIT ?
+	`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []models.MemeRank
+	for rows.Next() {
+		var m models.MemeRank
+		if err := rows.Scan(&m.UUID, &m.Title, &m.Type, &m.UsageCount, &m.Rank); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}

@@ -64,3 +64,11 @@ type PublisherRank struct {
 	MemeCount int
 	Rank      int
 }
+
+type MemeRank struct {
+	UUID       string
+	Title      string
+	Type       string
+	UsageCount int
+	Rank       int
+}

@@ -30,3 +30,7 @@ func (s *StatusService) GetTopPublishers(ctx context.Context, limit int, timesta
 func (s *StatusService) GetPublisherRank(ctx context.Context, userID int64, timestamp *int64) (*models.PublisherRank, error) {
 	return s.repo.GetPublisherRank(ctx, userID, timestamp)
 }
+
+func (s *StatusService) GetTopUsedMemes(ctx context.Context, limit int) ([]models.MemeRank, error) {
+	return s.repo.GetTopUsedMemes(ctx, limit)
+}
