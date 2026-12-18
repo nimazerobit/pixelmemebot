@@ -6,6 +6,7 @@ import (
 	"html"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
@@ -84,6 +85,54 @@ func (h *Handler) InlineMemeSearch(b *gotgbot.Bot, ctx *ext.Context) error {
 		pageSize = 50
 	}
 	isAdminUser := util.IsAdmin(bgCtx, cfg, h.users, userID)
+
+	if u, uErr := h.users.GetUser(bgCtx, userID); uErr == nil && u != nil && u.Banned {
+		cacheTime := int64(5)
+		_, err := b.AnswerInlineQuery(iq.Id, []gotgbot.InlineQueryResult{}, &gotgbot.AnswerInlineQueryOpts{
+			CacheTime:  &cacheTime,
+			IsPersonal: true,
+		})
+		return err
+	}
+
+	if !isAdminUser {
+		limits := h.cfg.Limits()
+		window := time.Duration(limits.FloodWindowSeconds) * time.Second
+		if window <= 0 {
+			window = 15 * time.Second
+		}
+		maxQueries := limits.FloodMaxQueries
+		if maxQueries <= 0 {
+			maxQueries = 25
+		}
+		if flooded, shouldAlert, count := h.flood.Record(userID, time.Now(), window, maxQueries, 5*time.Minute); flooded {
+			if shouldAlert {
+				h.sendFloodAlert(b, iq.From, count, int(window.Seconds()))
+			}
+			cacheTime := int64(5)
+			_, err := b.AnswerInlineQuery(iq.Id, []gotgbot.InlineQueryResult{}, &gotgbot.AnswerInlineQueryOpts{
+				CacheTime:  &cacheTime,
+				IsPersonal: true,
+			})
+			return err
+		}
+
+		dailyLimit := dailyLimitForUser(limits, iq.From.IsPremium)
+		if dailyLimit > 0 {
+			if todayUsage, uErr := h.status.GetUserTodayUsage(bgCtx, userID); uErr == nil && todayUsage >= dailyLimit {
+				cacheTime := int64(5)
+				_, err := b.AnswerInlineQuery(iq.Id, []gotgbot.InlineQueryResult{}, &gotgbot.AnswerInlineQueryOpts{
+					CacheTime:  &cacheTime,
+					IsPersonal: true,
+					Button: &gotgbot.InlineQueryResultsButton{
+						Text:           h.dailyLimitButtonText(dailyLimit, time.Now()),
+						StartParameter: "limit",
+					},
+				})
+				return err
+			}
+		}
+	}
 
 	memes, err := h.memes.SearchMemesForInline(bgCtx, userID, searchQuery, mediaTypeFilter, pageSize+1, offset)
 	if err != nil {

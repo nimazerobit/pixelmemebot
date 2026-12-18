@@ -23,6 +23,10 @@ func (s *StatusService) GetUserStats(ctx context.Context, userID int64) (*models
 	return s.repo.GetUserStats(ctx, userID)
 }
 
+func (s *StatusService) GetUserTodayUsage(ctx context.Context, userID int64) (int, error) {
+	return s.repo.GetUserTodayUsage(ctx, userID)
+}
+
 func (s *StatusService) GetTopPublishers(ctx context.Context, limit int, timestamp *int64) ([]models.PublisherRank, error) {
 	return s.repo.GetTopPublishers(ctx, limit, timestamp)
 }

@@ -3,11 +3,14 @@ package bot
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
@@ -537,5 +540,224 @@ func TestNewCommandReplyFlows(t *testing.T) {
 	}
 	if h.sessions.GetStep(uid) != session.StepNone {
 		t.Fatalf("expected StepNone after invalid reply, got %v", h.sessions.GetStep(uid))
+	}
+}
+
+type capturedReq struct {
+	path string
+	body string
+}
+
+func newCapturingMockBot(t *testing.T) (*gotgbot.Bot, *[]capturedReq) {
+	t.Helper()
+	var reqs []capturedReq
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		reqs = append(reqs, capturedReq{path: r.URL.Path, body: string(raw)})
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/getChat") {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"ok": true,
+				"result": map[string]any{
+					"id":         5001,
+					"type":       "private",
+					"first_name": "Attacker",
+				},
+			})
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/answerInlineQuery") || strings.HasSuffix(r.URL.Path, "/sendChatAction") {
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": true})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"ok": true,
+			"result": map[string]any{
+				"message_id": 101,
+				"date":       1700000000,
+				"chat": map[string]any{
+					"id":   5001,
+					"type": "private",
+				},
+			},
+		})
+	}))
+	t.Cleanup(srv.Close)
+
+	bot := &gotgbot.Bot{
+		User: gotgbot.User{Id: 9999, IsBot: true, FirstName: "TestBot"},
+		BotClient: &gotgbot.BaseBotClient{
+			Client: *srv.Client(),
+			DefaultRequestOpts: &gotgbot.RequestOpts{
+				APIURL: srv.URL,
+			},
+		},
+	}
+	return bot, &reqs
+}
+
+func newTestHandlerWithEnv(t *testing.T, extraEnv string) (*Handler, *services.UserService, *services.MemeService) {
+	t.Helper()
+	baseEnv, err := os.ReadFile(filepath.Join("..", "..", ".env.example"))
+	if err != nil {
+		t.Fatalf("ReadFile .env.example failed: %v", err)
+	}
+	envPath := filepath.Join(t.TempDir(), ".env")
+	if err := os.WriteFile(envPath, append(baseEnv, []byte("\n"+extraEnv)...), 0o600); err != nil {
+		t.Fatalf("WriteFile temp .env failed: %v", err)
+	}
+	cfgStore, err := config.NewStore(
+		envPath,
+		filepath.Join("..", "..", "config", "texts.json"),
+	)
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+
+	db, err := database.Open(filepath.Join(t.TempDir(), "bot_test.db"))
+	if err != nil {
+		t.Fatalf("database.Open failed: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	userSvc := services.NewUserService(database.NewUserRepository(db))
+	memeSvc := services.NewMemeService(database.NewMemeRepository(db))
+	statusSvc := services.NewStatusService(database.NewStatusRepository(db))
+	sessions := session.NewStore()
+
+	h := NewHandler(cfgStore, userSvc, memeSvc, statusSvc, sessions, nil)
+	return h, userSvc, memeSvc
+}
+
+func TestDailyUsageLimitAndResetTimer(t *testing.T) {
+	hDefault, _, _ := newTestHandler(t)
+	limits := hDefault.cfg.Limits()
+	if limits.DailyUsageLimit != 500 || limits.PremiumDailyUsageLimit != 1000 {
+		t.Fatalf("unexpected default limits: %+v", limits)
+	}
+	if got := dailyLimitForUser(limits, false); got != 500 {
+		t.Fatalf("expected 500 for non-premium, got %d", got)
+	}
+	if got := dailyLimitForUser(limits, true); got != 1000 {
+		t.Fatalf("expected 1000 for premium, got %d", got)
+	}
+
+	// Verify reset timer formatting at 22:30:15 UTC -> 01:29:45 remaining (in Persian digits)
+	sampleTime := time.Date(2026, 12, 18, 22, 30, 15, 0, time.UTC)
+	if got := formatResetTimerUTC(sampleTime); got != "۰۱:۲۹:۴۵" {
+		t.Fatalf("unexpected reset timer: %q", got)
+	}
+
+	h, userSvc, memeSvc := newTestHandlerWithEnv(t, "DAILY_USAGE_LIMIT=2\nPREMIUM_DAILY_USAGE_LIMIT=4\n")
+	bot, reqs := newCapturingMockBot(t)
+	ctx := context.Background()
+
+	const uid int64 = 5001
+	if err := userSvc.RegisterUser(ctx, uid, "NormalUser"); err != nil {
+		t.Fatal(err)
+	}
+	if err := memeSvc.AddMeme(ctx, "m-lim", "تست", "f1", "voice", uid, []string{"تگ"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := memeSvc.VerifyMeme(ctx, "m-lim", true); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := memeSvc.RecordUsage(ctx, "m-lim", uid, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Non-premium user has 2 usages -> hits limit of 2 -> sees reset timer button
+	iqNormal := &ext.Context{
+		Update: &gotgbot.Update{
+			InlineQuery: &gotgbot.InlineQuery{
+				Id:   "iq-1",
+				From: gotgbot.User{Id: uid, FirstName: "NormalUser", IsPremium: false},
+			},
+		},
+	}
+	if err := h.InlineMemeSearch(bot, iqNormal); err != nil {
+		t.Fatalf("InlineMemeSearch normal failed: %v", err)
+	}
+	var foundLimitBtn bool
+	for _, rq := range *reqs {
+		if strings.HasSuffix(rq.path, "/answerInlineQuery") && strings.Contains(rq.body, `"start_parameter":"limit"`) {
+			foundLimitBtn = true
+		}
+	}
+	if !foundLimitBtn {
+		t.Fatalf("expected inline answer with limit start_parameter, got %+v", *reqs)
+	}
+
+	// Same user with IsPremium=true has limit 4 -> 2 usages is still allowed
+	*reqs = nil
+	iqPremium := &ext.Context{
+		Update: &gotgbot.Update{
+			InlineQuery: &gotgbot.InlineQuery{
+				Id:   "iq-2",
+				From: gotgbot.User{Id: uid, FirstName: "PremiumUser", IsPremium: true},
+			},
+		},
+	}
+	if err := h.InlineMemeSearch(bot, iqPremium); err != nil {
+		t.Fatalf("InlineMemeSearch premium failed: %v", err)
+	}
+	for _, rq := range *reqs {
+		if strings.HasSuffix(rq.path, "/answerInlineQuery") && strings.Contains(rq.body, `"start_parameter":"limit"`) {
+			t.Fatalf("did not expect premium user at 2/4 usages to hit limit")
+		}
+	}
+}
+
+func TestFloodDetectionAndAdminBanAlert(t *testing.T) {
+	h, _, memeSvc := newTestHandlerWithEnv(t, "FLOOD_WINDOW_SECONDS=60\nFLOOD_MAX_QUERIES=3\nADMINS=9001\n")
+	bot, reqs := newCapturingMockBot(t)
+	ctx := context.Background()
+
+	if err := memeSvc.AddMeme(ctx, "m-fl", "فلود", "f2", "voice", 9001, []string{"تگ"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := memeSvc.VerifyMeme(ctx, "m-fl", true); err != nil {
+		t.Fatal(err)
+	}
+
+	attacker := gotgbot.User{
+		Id:        6001,
+		FirstName: "Scraper",
+		Username:  "scraper_bot",
+	}
+
+	// First 3 queries are within limit; 4th triggers flood + admin alert
+	for i := range 4 {
+		iq := &ext.Context{
+			Update: &gotgbot.Update{
+				InlineQuery: &gotgbot.InlineQuery{
+					Id:    "iq-flood-" + string(rune('a'+i)),
+					From:  attacker,
+					Query: "test",
+				},
+			},
+		}
+		if err := h.InlineMemeSearch(bot, iq); err != nil {
+			t.Fatalf("InlineMemeSearch %d failed: %v", i, err)
+		}
+	}
+
+	var alertBody string
+	for _, rq := range *reqs {
+		if strings.HasSuffix(rq.path, "/sendMessage") && strings.Contains(rq.body, "6001") {
+			alertBody = rq.body
+			break
+		}
+	}
+	if alertBody == "" {
+		t.Fatalf("expected flood alert sendMessage to admin, got %+v", *reqs)
+	}
+	if !strings.Contains(alertBody, "@scraper_bot") {
+		t.Fatalf("expected flood alert to mention @scraper_bot, got %s", alertBody)
+	}
+	if !strings.Contains(alertBody, "admin_panel_banuser:6001") {
+		t.Fatalf("expected flood alert to include inline ban button callback, got %s", alertBody)
 	}
 }

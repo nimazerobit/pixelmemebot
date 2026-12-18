@@ -9,27 +9,35 @@ import (
 )
 
 type Limits struct {
-	MinTitleLen      int
-	MaxTitleLen      int
-	MinTagCount      int
-	MaxTagCount      int
-	MaxTagLen        int
-	VoiceMaxDuration int64
-	VoiceMaxFileSize int64
-	InlinePageSize   int
-	TelegramProxy    string
+	MinTitleLen            int
+	MaxTitleLen            int
+	MinTagCount            int
+	MaxTagCount            int
+	MaxTagLen              int
+	VoiceMaxDuration       int64
+	VoiceMaxFileSize       int64
+	InlinePageSize         int
+	DailyUsageLimit        int
+	PremiumDailyUsageLimit int
+	FloodWindowSeconds     int
+	FloodMaxQueries        int
+	TelegramProxy          string
 }
 
 func DefaultLimits() Limits {
 	return Limits{
-		MinTitleLen:      3,
-		MaxTitleLen:      100,
-		MinTagCount:      1,
-		MaxTagCount:      8,
-		MaxTagLen:        30,
-		VoiceMaxDuration: 300,
-		VoiceMaxFileSize: 10 * 1024 * 1024,
-		InlinePageSize:   50,
+		MinTitleLen:            3,
+		MaxTitleLen:            100,
+		MinTagCount:            1,
+		MaxTagCount:            8,
+		MaxTagLen:              30,
+		VoiceMaxDuration:       300,
+		VoiceMaxFileSize:       10 * 1024 * 1024,
+		InlinePageSize:         50,
+		DailyUsageLimit:        500,
+		PremiumDailyUsageLimit: 1000,
+		FloodWindowSeconds:     15,
+		FloodMaxQueries:        25,
 	}
 }
 
@@ -68,6 +76,10 @@ func LoadLimitsFromEnv() Limits {
 		l.VoiceMaxFileSize = int64(mb) * 1024 * 1024
 	}
 	l.InlinePageSize = envInt("INLINE_PAGE_SIZE", l.InlinePageSize)
+	l.DailyUsageLimit = envInt("DAILY_USAGE_LIMIT", l.DailyUsageLimit)
+	l.PremiumDailyUsageLimit = envInt("PREMIUM_DAILY_USAGE_LIMIT", l.PremiumDailyUsageLimit)
+	l.FloodWindowSeconds = envInt("FLOOD_WINDOW_SECONDS", l.FloodWindowSeconds)
+	l.FloodMaxQueries = envInt("FLOOD_MAX_QUERIES", l.FloodMaxQueries)
 	l.TelegramProxy = strings.TrimSpace(os.Getenv("TELEGRAM_PROXY"))
 	return l
 }
@@ -166,6 +178,8 @@ type Texts struct {
 		BanStateChanged string `json:"ban_state_changed"`
 		UserInfo        string `json:"user_info"`
 		NotifyNewUser   string `json:"notify_new_user"`
+		FloodAlert      string `json:"flood_alert"`
+		FloodBanButton  string `json:"flood_ban_button"`
 	} `json:"admin"`
 
 	Meme struct {
@@ -217,7 +231,8 @@ type Texts struct {
 			Empty  string `json:"empty"`
 			Header string `json:"header"`
 		} `json:"top_memes"`
-		RandomEmpty string `json:"random_empty"`
+		RandomEmpty       string `json:"random_empty"`
+		DailyLimitReached string `json:"daily_limit_reached"`
 		MemeAdmin struct {
 			Info    string `json:"info"`
 			Buttons struct {
@@ -352,6 +367,10 @@ func (s *Store) ReloadConfig() error {
 		limits.VoiceMaxFileSize = int64(mb) * 1024 * 1024
 	}
 	limits.InlinePageSize = parseIntVal(get("INLINE_PAGE_SIZE"), limits.InlinePageSize)
+	limits.DailyUsageLimit = parseIntVal(get("DAILY_USAGE_LIMIT"), limits.DailyUsageLimit)
+	limits.PremiumDailyUsageLimit = parseIntVal(get("PREMIUM_DAILY_USAGE_LIMIT"), limits.PremiumDailyUsageLimit)
+	limits.FloodWindowSeconds = parseIntVal(get("FLOOD_WINDOW_SECONDS"), limits.FloodWindowSeconds)
+	limits.FloodMaxQueries = parseIntVal(get("FLOOD_MAX_QUERIES"), limits.FloodMaxQueries)
 	limits.TelegramProxy = get("TELEGRAM_PROXY")
 
 	s.mu.Lock()

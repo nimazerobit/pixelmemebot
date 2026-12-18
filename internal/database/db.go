@@ -98,6 +98,7 @@ func initSchema(db *sql.DB) error {
 		`CREATE INDEX IF NOT EXISTS idx_tags_meme_uuid ON meme_tags(meme_uuid, tag);`,
 		`CREATE INDEX IF NOT EXISTS idx_tags_tag ON meme_tags(tag COLLATE NOCASE, meme_uuid);`,
 		`CREATE INDEX IF NOT EXISTS idx_usage_user_meme ON meme_usage(user_id, meme_uuid, created_at);`,
+		`CREATE INDEX IF NOT EXISTS idx_usage_user_created ON meme_usage(user_id, created_at);`,
 		`CREATE INDEX IF NOT EXISTS idx_usage_meme ON meme_usage(meme_uuid);`,
 		`CREATE INDEX IF NOT EXISTS idx_usage_created ON meme_usage(created_at);`,
 	}

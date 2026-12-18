@@ -55,7 +55,9 @@
     },
     "ban_state_changed": "✅ وضعیت بن کاربر تغییر کرد",
     "user_info": "<b>ℹ️ اطلاعات کاربر</b>\n\n<b>• شناسه:</b> <code>{user_id}</code>\n<b>• میم های ثبت شده:</b> {total_memes}\n<b>• میم های تایید نشده:</b> {unverified_memes}\n<b>• میم های ثبت شده امروز:</b> {today_memes}\n<b>• تعداد استفاده:</b> {total_usage}\n<b>• تعداد استفاده امروز:</b> {today_usage}\n<b>• ثبت نام:</b> {created_at} <i>({created_ago} پیش)</i>\n<b>• وضعیت:</b> {status}",
-    "notify_new_user": "🟢 کاربر جدید:\n\nشناسه: <code>{user_id}</code>\nنام اکانت: <code>{full_name}</code>\nنام کاربری: {username}"
+    "notify_new_user": "🟢 کاربر جدید:\n\nشناسه: <code>{user_id}</code>\nنام اکانت: <code>{full_name}</code>\nنام کاربری: {username}",
+    "flood_alert": "🚨 <b>هشدار فلود / کرال اینلاین</b>\n\n• <b>شناسه:</b> <code>{user_id}</code>\n• <b>نام:</b> <code>{full_name}</code>\n• <b>نام کاربری:</b> {username}\n• <b>تعداد درخواست:</b> {count} در {window} ثانیه",
+    "flood_ban_button": "🚫 بن کردن کاربر"
   },
   "meme": {
     "ask_media": "میم خود را ارسال کنید. میم های ویدیویی و ویس ها پشتیبانی می شود 🥰",
@@ -107,6 +109,7 @@
       "header": "<b>🔥 پرکاربردترین میم‌های پیکسل میم:</b>\n\n"
     },
     "random_empty": "😞 هنوز میمی در ربات ثبت نشده است.",
+    "daily_limit_reached": "⏳ محدودیت روزانه ({limit}) پر شد • ریست: {reset}",
     "meme_admin": {
       "info": "‏<b>🆔 شناسه میم:</b> <code>{uuid}</code>\n<b>🏷 عنوان میم:</b> {title}\n<b>🔖 تگ‌های میم:</b> {tags}\n<b>🧬 شناسه محتوایی:</b> <code>{file_id}</code>\n<b>🎞 نوع میم:</b> {type}\n<b>👤 منتشرکننده میم:</b> <code>{publisher_id}</code>\n<b>⏰ زمان ایجاد:</b> {created_at}\n<b>📊 وضعیت:</b> {ban_status}",
       "buttons": {

@@ -32,6 +32,7 @@ type Handler struct {
 	status   *services.StatusService
 	sessions *session.Store
 	voice    *voice.Worker
+	flood    *floodTracker
 
 	missingMu            sync.Mutex
 	reportedMissingChats map[int64]struct{}
@@ -52,6 +53,7 @@ func NewHandler(
 		status:               status,
 		sessions:             sessions,
 		voice:                voiceWorker,
+		flood:                newFloodTracker(),
 		reportedMissingChats: make(map[int64]struct{}),
 	}
 }

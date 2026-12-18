@@ -59,6 +59,16 @@ func (r *StatusRepository) GetUserStats(ctx context.Context, userID int64) (*mod
 	return &s, nil
 }
 
+// GetUserTodayUsage returns how many memes the user has used since UTC midnight today.
+func (r *StatusRepository) GetUserTodayUsage(ctx context.Context, userID int64) (int, error) {
+	var count int
+	err := r.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM meme_usage WHERE user_id = ? AND created_at >= strftime('%s','now','start of day')`,
+		userID,
+	).Scan(&count)
+	return count, err
+}
+
 func (r *StatusRepository) GetTopPublishers(ctx context.Context, limit int, timestamp *int64) ([]models.PublisherRank, error) {
 	whereClause := "m.is_verified = 1 AND m.is_banned = 0 AND u.banned = 0"
 	var args []any
