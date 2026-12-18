@@ -181,6 +181,9 @@ func (h *Handler) NewMeme(b *gotgbot.Bot, ctx *ext.Context) error {
 	if !h.checkUser(b, ctx, true, true, true) {
 		return nil
 	}
+	if ctx.Message != nil && ctx.Message.ReplyToMessage != nil {
+		return h.processNewMemeMedia(b, ctx, ctx.Message, ctx.Message.ReplyToMessage, true)
+	}
 	h.sessions.StartNewMeme(ctx.EffectiveUser.Id)
 	_, _ = b.SendMessage(ctx.EffectiveChat.Id, texts.CancelNote, nil)
 	_, err := b.SendMessage(ctx.EffectiveChat.Id, texts.Meme.AskMedia, nil)
@@ -227,39 +230,47 @@ func (h *Handler) HandleMessage(b *gotgbot.Bot, ctx *ext.Context) error {
 }
 
 func (h *Handler) handleNewMemeMedia(b *gotgbot.Bot, ctx *ext.Context) error {
-	msg := ctx.Message
+	return h.processNewMemeMedia(b, ctx, ctx.Message, ctx.Message, false)
+}
+
+func (h *Handler) processNewMemeMedia(b *gotgbot.Bot, ctx *ext.Context, replyTarget, mediaMsg *gotgbot.Message, sendCancelNote bool) error {
 	texts := h.cfg.Texts()
 	cfg := h.cfg.Config()
 	bgCtx := context.Background()
+	userID := ctx.EffectiveUser.Id
 
 	var fileID, mediaType string
 	switch {
-	case msg.Video != nil:
-		fileID = msg.Video.FileId
+	case mediaMsg.Video != nil:
+		fileID = mediaMsg.Video.FileId
 		mediaType = "video"
-	case msg.Voice != nil:
-		fileID = msg.Voice.FileId
+	case mediaMsg.Voice != nil:
+		fileID = mediaMsg.Voice.FileId
 		mediaType = "voice"
-	case msg.Audio != nil:
-		h.sessions.Clear(ctx.EffectiveUser.Id)
-		_, err := msg.Reply(b, texts.Meme.Errors.ConvertToVoice, nil)
+	case mediaMsg.Audio != nil:
+		h.sessions.Clear(userID)
+		_, err := replyTarget.Reply(b, texts.Meme.Errors.ConvertToVoice, nil)
 		return err
 	default:
-		h.sessions.Clear(ctx.EffectiveUser.Id)
-		_, err := msg.Reply(b, texts.Meme.Errors.ErrorInvalidMedia, nil)
+		h.sessions.Clear(userID)
+		_, err := replyTarget.Reply(b, texts.Meme.Errors.ErrorInvalidMedia, nil)
 		return err
 	}
 
-	if !util.IsContentManager(bgCtx, cfg, h.users, msg.From.Id) {
+	if !util.IsContentManager(bgCtx, cfg, h.users, userID) {
 		exists, err := h.memes.MemeFileExists(bgCtx, fileID)
 		if err == nil && exists {
-			h.sessions.Clear(ctx.EffectiveUser.Id)
-			_, err := msg.Reply(b, texts.Meme.Errors.ErrorDuplicateMedia, nil)
+			h.sessions.Clear(userID)
+			_, err := replyTarget.Reply(b, texts.Meme.Errors.ErrorDuplicateMedia, nil)
 			return err
 		}
 	}
 
-	h.sessions.SetMedia(ctx.EffectiveUser.Id, fileID, mediaType)
+	if sendCancelNote {
+		h.sessions.StartNewMeme(userID)
+		_, _ = b.SendMessage(ctx.EffectiveChat.Id, texts.CancelNote, nil)
+	}
+	h.sessions.SetMedia(userID, fileID, mediaType)
 	_, err := b.SendMessage(ctx.EffectiveChat.Id, texts.Meme.AskTitle, nil)
 	return err
 }

@@ -250,6 +250,20 @@ func newMockTelegramBot(t *testing.T) (*gotgbot.Bot, *[]string) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sentPaths = append(sentPaths, r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/getChatMember") {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"ok": true,
+				"result": map[string]any{
+					"status": "member",
+					"user": map[string]any{
+						"id":         4001,
+						"is_bot":     false,
+						"first_name": "Test",
+					},
+				},
+			})
+			return
+		}
 		resp := map[string]any{
 			"ok": true,
 			"result": map[string]any{
@@ -412,5 +426,116 @@ func TestVoiceCommandFlows(t *testing.T) {
 	}
 	if len(*sentTexts) == 0 {
 		t.Fatal("expected bot to send messages during voice command flows")
+	}
+}
+
+func TestNewCommandReplyFlows(t *testing.T) {
+	h, _, _ := newTestHandler(t)
+	bot, _ := newMockTelegramBot(t)
+
+	const uid int64 = 4001
+	const chatID int64 = 4001
+
+	// 1. /new without reply -> StepMedia
+	ctxNoReply := &ext.Context{
+		EffectiveUser: &gotgbot.User{Id: uid, FirstName: "Test"},
+		EffectiveChat: &gotgbot.Chat{Id: chatID, Type: "private"},
+		Update: &gotgbot.Update{
+			Message: &gotgbot.Message{
+				MessageId: 1,
+				Chat:      gotgbot.Chat{Id: chatID, Type: "private"},
+				From:      &gotgbot.User{Id: uid, FirstName: "Test"},
+				Text:      "/new",
+			},
+		},
+	}
+	if err := h.NewMeme(bot, ctxNoReply); err != nil {
+		t.Fatalf("NewMeme without reply failed: %v", err)
+	}
+	if h.sessions.GetStep(uid) != session.StepMedia {
+		t.Fatalf("expected StepMedia, got %v", h.sessions.GetStep(uid))
+	}
+
+	// 2. /new replying to voice -> selects media directly and enters StepTitle
+	ctxReplyVoice := &ext.Context{
+		EffectiveUser: &gotgbot.User{Id: uid, FirstName: "Test"},
+		EffectiveChat: &gotgbot.Chat{Id: chatID, Type: "private"},
+		Update: &gotgbot.Update{
+			Message: &gotgbot.Message{
+				MessageId: 2,
+				Chat:      gotgbot.Chat{Id: chatID, Type: "private"},
+				From:      &gotgbot.User{Id: uid, FirstName: "Test"},
+				Text:      "/new",
+				ReplyToMessage: &gotgbot.Message{
+					MessageId: 20,
+					Chat:      gotgbot.Chat{Id: chatID, Type: "private"},
+					Voice:     &gotgbot.Voice{FileId: "voice-new-1", Duration: 4, FileSize: 400},
+				},
+			},
+		},
+	}
+	if err := h.NewMeme(bot, ctxReplyVoice); err != nil {
+		t.Fatalf("NewMeme replying to voice failed: %v", err)
+	}
+	if h.sessions.GetStep(uid) != session.StepTitle {
+		t.Fatalf("expected StepTitle, got %v", h.sessions.GetStep(uid))
+	}
+	draft := h.sessions.GetDraft(uid)
+	if draft == nil || draft.FileID != "voice-new-1" || draft.MediaType != "voice" {
+		t.Fatalf("unexpected draft after /new reply: %+v", draft)
+	}
+
+	// 3. /new replying to video -> selects video directly and enters StepTitle
+	ctxReplyVideo := &ext.Context{
+		EffectiveUser: &gotgbot.User{Id: uid, FirstName: "Test"},
+		EffectiveChat: &gotgbot.Chat{Id: chatID, Type: "private"},
+		Update: &gotgbot.Update{
+			Message: &gotgbot.Message{
+				MessageId: 3,
+				Chat:      gotgbot.Chat{Id: chatID, Type: "private"},
+				From:      &gotgbot.User{Id: uid, FirstName: "Test"},
+				Text:      "/new",
+				ReplyToMessage: &gotgbot.Message{
+					MessageId: 30,
+					Chat:      gotgbot.Chat{Id: chatID, Type: "private"},
+					Video:     &gotgbot.Video{FileId: "video-new-1", Duration: 6, FileSize: 800},
+				},
+			},
+		},
+	}
+	if err := h.NewMeme(bot, ctxReplyVideo); err != nil {
+		t.Fatalf("NewMeme replying to video failed: %v", err)
+	}
+	if h.sessions.GetStep(uid) != session.StepTitle {
+		t.Fatalf("expected StepTitle, got %v", h.sessions.GetStep(uid))
+	}
+	draft = h.sessions.GetDraft(uid)
+	if draft == nil || draft.FileID != "video-new-1" || draft.MediaType != "video" {
+		t.Fatalf("unexpected draft after /new video reply: %+v", draft)
+	}
+
+	// 4. /new replying to invalid text -> clears session
+	ctxReplyInvalid := &ext.Context{
+		EffectiveUser: &gotgbot.User{Id: uid, FirstName: "Test"},
+		EffectiveChat: &gotgbot.Chat{Id: chatID, Type: "private"},
+		Update: &gotgbot.Update{
+			Message: &gotgbot.Message{
+				MessageId: 4,
+				Chat:      gotgbot.Chat{Id: chatID, Type: "private"},
+				From:      &gotgbot.User{Id: uid, FirstName: "Test"},
+				Text:      "/new",
+				ReplyToMessage: &gotgbot.Message{
+					MessageId: 40,
+					Chat:      gotgbot.Chat{Id: chatID, Type: "private"},
+					Text:      "plain text",
+				},
+			},
+		},
+	}
+	if err := h.NewMeme(bot, ctxReplyInvalid); err != nil {
+		t.Fatalf("NewMeme replying to invalid text failed: %v", err)
+	}
+	if h.sessions.GetStep(uid) != session.StepNone {
+		t.Fatalf("expected StepNone after invalid reply, got %v", h.sessions.GetStep(uid))
 	}
 }
