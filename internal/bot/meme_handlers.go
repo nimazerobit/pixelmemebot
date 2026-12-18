@@ -219,6 +219,8 @@ func (h *Handler) HandleMessage(b *gotgbot.Bot, ctx *ext.Context) error {
 		return h.handleNewMemeTitle(b, ctx)
 	case session.StepTags:
 		return h.handleNewMemeTags(b, ctx)
+	case session.StepVoiceMedia:
+		return h.handleVoiceMediaInput(b, ctx)
 	default:
 		return h.handleAdminEditInput(b, ctx)
 	}

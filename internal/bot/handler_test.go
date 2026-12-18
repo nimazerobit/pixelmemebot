@@ -2,6 +2,9 @@ package bot
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,6 +16,7 @@ import (
 	"github.com/nimazerobit/pixelmemebot/internal/database"
 	"github.com/nimazerobit/pixelmemebot/internal/services"
 	"github.com/nimazerobit/pixelmemebot/internal/session"
+	"github.com/nimazerobit/pixelmemebot/internal/voice"
 )
 
 func newTestHandler(t *testing.T) (*Handler, *services.UserService, *services.MemeService) {
@@ -237,5 +241,176 @@ func TestMainMenuRandomProfileAndTopMemes(t *testing.T) {
 	}
 	if len(cmds) != 10 {
 		t.Fatalf("expected 10 public commands, got %d", len(cmds))
+	}
+}
+
+func newMockTelegramBot(t *testing.T) (*gotgbot.Bot, *[]string) {
+	t.Helper()
+	var sentPaths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sentPaths = append(sentPaths, r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		resp := map[string]any{
+			"ok": true,
+			"result": map[string]any{
+				"message_id": 101,
+				"date":       1700000000,
+				"chat": map[string]any{
+					"id":   3001,
+					"type": "private",
+				},
+			},
+		}
+		_ = json.NewEncoder(w).Encode(resp)
+	}))
+	t.Cleanup(srv.Close)
+
+	bot := &gotgbot.Bot{
+		User: gotgbot.User{Id: 9999, IsBot: true, FirstName: "TestBot"},
+		BotClient: &gotgbot.BaseBotClient{
+			Client: *srv.Client(),
+			DefaultRequestOpts: &gotgbot.RequestOpts{
+				APIURL: srv.URL,
+			},
+		},
+	}
+	return bot, &sentPaths
+}
+
+func TestExtractVoiceMedia(t *testing.T) {
+	if _, ok := extractVoiceMedia(&gotgbot.Message{Text: "hello"}); ok {
+		t.Fatal("expected text message not to extract voice media")
+	}
+	if m, ok := extractVoiceMedia(&gotgbot.Message{Voice: &gotgbot.Voice{FileId: "v1", Duration: 5, FileSize: 100}}); !ok || m.fileID != "v1" || m.inputExt != ".ogg" {
+		t.Fatalf("unexpected voice extraction: %+v ok=%v", m, ok)
+	}
+	if m, ok := extractVoiceMedia(&gotgbot.Message{Video: &gotgbot.Video{FileId: "vid1", Duration: 10, FileSize: 200}}); !ok || m.fileID != "vid1" || m.inputExt != ".mp4" {
+		t.Fatalf("unexpected video extraction: %+v ok=%v", m, ok)
+	}
+	if m, ok := extractVoiceMedia(&gotgbot.Message{Document: &gotgbot.Document{FileId: "doc1", MimeType: "audio/mpeg", FileName: "song.mp3"}}); !ok || m.fileID != "doc1" || m.inputExt != ".mp3" {
+		t.Fatalf("unexpected audio document extraction: %+v ok=%v", m, ok)
+	}
+	if _, ok := extractVoiceMedia(&gotgbot.Message{Document: &gotgbot.Document{FileId: "doc2", MimeType: "application/pdf"}}); ok {
+		t.Fatal("expected pdf document not to extract voice media")
+	}
+}
+
+func TestVoiceCommandFlows(t *testing.T) {
+	h, _, _ := newTestHandler(t)
+	bot, sentTexts := newMockTelegramBot(t)
+	h.voice = voice.NewWorker(bot, h.cfg, nil)
+
+	const uid int64 = 3001
+	const chatID int64 = 3001
+
+	// 1. /voice without reply -> asks user and waits in StepVoiceMedia
+	ctxNoReply := &ext.Context{
+		EffectiveUser: &gotgbot.User{Id: uid, FirstName: "Test"},
+		EffectiveChat: &gotgbot.Chat{Id: chatID, Type: "private"},
+		Update: &gotgbot.Update{
+			Message: &gotgbot.Message{
+				MessageId: 1,
+				Chat:      gotgbot.Chat{Id: chatID, Type: "private"},
+				From:      &gotgbot.User{Id: uid, FirstName: "Test"},
+				Text:      "/voice",
+			},
+		},
+	}
+	if err := h.ConvertToVoice(bot, ctxNoReply); err != nil {
+		t.Fatalf("ConvertToVoice without reply failed: %v", err)
+	}
+	if h.sessions.GetStep(uid) != session.StepVoiceMedia {
+		t.Fatalf("expected StepVoiceMedia, got %v", h.sessions.GetStep(uid))
+	}
+
+	// 2. Invalid non-media message keeps waiting in StepVoiceMedia
+	ctxInvalid := &ext.Context{
+		EffectiveUser: &gotgbot.User{Id: uid, FirstName: "Test"},
+		EffectiveChat: &gotgbot.Chat{Id: chatID, Type: "private"},
+		Update: &gotgbot.Update{
+			Message: &gotgbot.Message{
+				MessageId: 2,
+				Chat:      gotgbot.Chat{Id: chatID, Type: "private"},
+				From:      &gotgbot.User{Id: uid, FirstName: "Test"},
+				Text:      "not media",
+			},
+		},
+	}
+	if err := h.HandleMessage(bot, ctxInvalid); err != nil {
+		t.Fatalf("HandleMessage invalid media failed: %v", err)
+	}
+	if h.sessions.GetStep(uid) != session.StepVoiceMedia {
+		t.Fatalf("expected to remain in StepVoiceMedia after invalid input, got %v", h.sessions.GetStep(uid))
+	}
+
+	// 3. /cancel clears StepVoiceMedia
+	ctxCancel := &ext.Context{
+		EffectiveUser: &gotgbot.User{Id: uid, FirstName: "Test"},
+		EffectiveChat: &gotgbot.Chat{Id: chatID, Type: "private"},
+		Update: &gotgbot.Update{
+			Message: &gotgbot.Message{
+				MessageId: 3,
+				Chat:      gotgbot.Chat{Id: chatID, Type: "private"},
+				From:      &gotgbot.User{Id: uid, FirstName: "Test"},
+				Text:      "/cancel",
+			},
+		},
+	}
+	if err := h.Cancel(bot, ctxCancel); err != nil {
+		t.Fatalf("Cancel failed: %v", err)
+	}
+	if h.sessions.GetStep(uid) != session.StepNone {
+		t.Fatalf("expected StepNone after /cancel, got %v", h.sessions.GetStep(uid))
+	}
+
+	// 4. /voice without reply followed by valid video clears session and enqueues
+	if err := h.ConvertToVoice(bot, ctxNoReply); err != nil {
+		t.Fatalf("ConvertToVoice without reply (2) failed: %v", err)
+	}
+	ctxVideo := &ext.Context{
+		EffectiveUser: &gotgbot.User{Id: uid, FirstName: "Test"},
+		EffectiveChat: &gotgbot.Chat{Id: chatID, Type: "private"},
+		Update: &gotgbot.Update{
+			Message: &gotgbot.Message{
+				MessageId: 4,
+				Chat:      gotgbot.Chat{Id: chatID, Type: "private"},
+				From:      &gotgbot.User{Id: uid, FirstName: "Test"},
+				Video:     &gotgbot.Video{FileId: "vid-123", Duration: 5, FileSize: 1024},
+			},
+		},
+	}
+	if err := h.HandleMessage(bot, ctxVideo); err != nil {
+		t.Fatalf("HandleMessage video failed: %v", err)
+	}
+	if h.sessions.GetStep(uid) != session.StepNone {
+		t.Fatalf("expected StepNone after valid video, got %v", h.sessions.GetStep(uid))
+	}
+
+	// 5. /voice replying directly to a voice message enqueues immediately
+	ctxReply := &ext.Context{
+		EffectiveUser: &gotgbot.User{Id: uid, FirstName: "Test"},
+		EffectiveChat: &gotgbot.Chat{Id: chatID, Type: "private"},
+		Update: &gotgbot.Update{
+			Message: &gotgbot.Message{
+				MessageId: 5,
+				Chat:      gotgbot.Chat{Id: chatID, Type: "private"},
+				From:      &gotgbot.User{Id: uid, FirstName: "Test"},
+				Text:      "/voice",
+				ReplyToMessage: &gotgbot.Message{
+					MessageId: 50,
+					Chat:      gotgbot.Chat{Id: chatID, Type: "private"},
+					Voice:     &gotgbot.Voice{FileId: "voice-123", Duration: 3, FileSize: 512},
+				},
+			},
+		},
+	}
+	if err := h.ConvertToVoice(bot, ctxReply); err != nil {
+		t.Fatalf("ConvertToVoice with reply failed: %v", err)
+	}
+	if h.sessions.GetStep(uid) != session.StepNone {
+		t.Fatalf("expected StepNone after reply /voice, got %v", h.sessions.GetStep(uid))
+	}
+	if len(*sentTexts) == 0 {
+		t.Fatal("expected bot to send messages during voice command flows")
 	}
 }

@@ -41,6 +41,18 @@ func TestNewMemeFlowAndAdminEdit(t *testing.T) {
 	if p := st.GetPendingAdminEdit(uid); p != nil {
 		t.Fatalf("expected nil after ClearPendingAdminEdit")
 	}
+
+	st.StartVoiceConvert(uid, 999)
+	if st.GetStep(uid) != StepVoiceMedia {
+		t.Fatalf("expected StepVoiceMedia")
+	}
+	if chatID := st.GetVoiceChatID(uid); chatID != 999 {
+		t.Fatalf("expected voice chatID 999, got %d", chatID)
+	}
+	st.Clear(uid)
+	if st.GetStep(uid) != StepNone || st.GetVoiceChatID(uid) != 0 {
+		t.Fatalf("expected cleared voice state")
+	}
 }
 
 func BenchmarkSessionStoreConcurrent(b *testing.B) {

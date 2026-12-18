@@ -9,6 +9,7 @@ const (
 	StepMedia
 	StepTitle
 	StepTags
+	StepVoiceMedia
 )
 
 type MemeDraft struct {
@@ -32,6 +33,7 @@ type UserState struct {
 	Draft            MemeDraft
 	HasAdminEdit     bool
 	PendingAdminEdit AdminEditPending
+	VoiceChatID      int64
 }
 
 const numShards = 64
@@ -77,7 +79,30 @@ func (s *Store) StartNewMeme(userID int64) {
 		Tags:            st.Draft.Tags[:0],
 	}
 	st.HasAdminEdit = false
+	st.VoiceChatID = 0
 	sh.mu.Unlock()
+}
+
+func (s *Store) StartVoiceConvert(userID, chatID int64) {
+	sh := s.shardFor(userID)
+	sh.mu.Lock()
+	st := sh.getOrCreateLocked(userID)
+	st.Step = StepVoiceMedia
+	st.VoiceChatID = chatID
+	st.HasDraft = false
+	st.HasAdminEdit = false
+	sh.mu.Unlock()
+}
+
+func (s *Store) GetVoiceChatID(userID int64) int64 {
+	sh := s.shardFor(userID)
+	sh.mu.RLock()
+	var chatID int64
+	if st, ok := sh.states[userID]; ok && st.Step == StepVoiceMedia {
+		chatID = st.VoiceChatID
+	}
+	sh.mu.RUnlock()
+	return chatID
 }
 
 func (s *Store) GetStep(userID int64) NewMemeStep {

@@ -253,14 +253,16 @@ type Texts struct {
 	} `json:"meme"`
 
 	ConvertToVoice struct {
-		Help          string `json:"help"`
-		Processing    string `json:"processing"`
-		AddedToQueue  string `json:"added_to_queue"`
-		ErrorNotValid string `json:"error_not_valid"`
-		ErrorDuration string `json:"error_duration"`
-		ErrorSize     string `json:"error_size"`
-		Timeout       string `json:"timeout"`
-		Failed        string `json:"failed"`
+		Help               string `json:"help"`
+		AskMedia           string `json:"ask_media"`
+		Processing         string `json:"processing"`
+		AddedToQueue       string `json:"added_to_queue"`
+		ErrorNotValid      string `json:"error_not_valid"`
+		ErrorNotValidMedia string `json:"error_not_valid_media"`
+		ErrorDuration      string `json:"error_duration"`
+		ErrorSize          string `json:"error_size"`
+		Timeout            string `json:"timeout"`
+		Failed             string `json:"failed"`
 	} `json:"convert_to_voice"`
 
 	Errors struct {

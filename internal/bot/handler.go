@@ -273,7 +273,10 @@ func (h *Handler) showHelp(b *gotgbot.Bot, ctx *ext.Context) error {
 
 func (h *Handler) showVoiceHelp(b *gotgbot.Bot, ctx *ext.Context) error {
 	texts := h.cfg.Texts()
-	_, err := b.SendMessage(ctx.EffectiveChat.Id, texts.ConvertToVoice.Help, &gotgbot.SendMessageOpts{
+	if ctx.EffectiveUser != nil && ctx.EffectiveChat != nil {
+		h.sessions.StartVoiceConvert(ctx.EffectiveUser.Id, ctx.EffectiveChat.Id)
+	}
+	_, err := b.SendMessage(ctx.EffectiveChat.Id, h.voiceAskMediaText(texts), &gotgbot.SendMessageOpts{
 		ParseMode: gotgbot.ParseModeHTML,
 	})
 	return err
