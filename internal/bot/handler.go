@@ -265,7 +265,7 @@ func (h *Handler) showHelp(b *gotgbot.Bot, ctx *ext.Context) error {
 	text := config.Format(texts.Help, map[string]string{"version": cfg.Version})
 	kb := gotgbot.InlineKeyboardMarkup{
 		InlineKeyboard: [][]gotgbot.InlineKeyboardButton{
-			{{Text: texts.BackToMain, CallbackData: "mainmenu_show"}},
+			{{Text: texts.BackToMain, CallbackData: "mainmenu_show", Style: "primary"}},
 		},
 	}
 	return h.sendOrEditMenu(b, ctx, text, kb)
@@ -426,7 +426,7 @@ func (h *Handler) checkRequiredChats(b *gotgbot.Bot, ctx *ext.Context, sendMessa
 				})
 			}
 			rows = append(rows, []gotgbot.InlineKeyboardButton{
-				{Text: texts.RequiredChat.CheckJoinButton, CallbackData: "check_join_status"},
+				{Text: texts.RequiredChat.CheckJoinButton, CallbackData: "check_join_status", Style: "primary"},
 			})
 			markup := gotgbot.InlineKeyboardMarkup{InlineKeyboard: rows}
 
@@ -507,7 +507,7 @@ func (h *Handler) Profile(b *gotgbot.Bot, ctx *ext.Context) error {
 	var kb gotgbot.InlineKeyboardMarkup
 	if ctx.CallbackQuery != nil {
 		kb.InlineKeyboard = [][]gotgbot.InlineKeyboardButton{
-			{{Text: h.cfg.Texts().BackToMain, CallbackData: "mainmenu_show"}},
+			{{Text: h.cfg.Texts().BackToMain, CallbackData: "mainmenu_show", Style: "primary"}},
 		}
 	}
 	return h.sendOrEditMenu(b, ctx, text, kb)
@@ -554,7 +554,7 @@ func (h *Handler) leaderboardKeyboard(isCallback bool, activeTab string) gotgbot
 	rows := [][]gotgbot.InlineKeyboardButton{{tabBtn}}
 	if isCallback {
 		rows = append(rows, []gotgbot.InlineKeyboardButton{
-			{Text: texts.BackToMain, CallbackData: "mainmenu_show"},
+			{Text: texts.BackToMain, CallbackData: "mainmenu_show", Style: "primary"},
 		})
 	}
 	return gotgbot.InlineKeyboardMarkup{InlineKeyboard: rows}
